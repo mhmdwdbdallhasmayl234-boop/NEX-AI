@@ -64,45 +64,49 @@ function cleanSearchText(value) {
 }
 
 async function searchDuckDuckGo(query) {
-  const endpoint = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query);
-  const response = await fetch(endpoint, {
-    headers: { "user-agent": "Mozilla/5.0 (compatible; NEXAI/1.0)", "accept": "text/html" },
-    signal: AbortSignal.timeout(12000)
-  });
-  if (!response.ok) throw new Error("Search provider status " + response.status);
-  const html = await response.text();
-  const results = [];
-  const resultMarker = 'class="result';
-  const blocks = html.includes(resultMarker)
-    ? html.split(resultMarker).slice(1).map(part => part.split("</div></div>")[0])
-    : [];
-  for (const block of blocks) {
-    const linkMatch = block.match(/<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
-    const snippetMatch = block.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/[^>]+>/i);
-    if (!linkMatch) continue;
-    let link = linkMatch[1].replace(/&amp;/g, "&");
+  const endpoints = [
+    "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query),
+    "https://lite.duckduckgo.com/lite/?q=" + encodeURIComponent(query)
+  ];
+  let lastError = "لم يستجب محرك البحث.";
+  for (const endpoint of endpoints) {
     try {
-      const parsed = new URL(link, "https://duckduckgo.com");
-      const redirected = parsed.searchParams.get("uddg");
-      if (redirected) link = redirected;
-    } catch {}
-    if (!/^https?:\/\//i.test(link)) continue;
-    results.push({ title: cleanSearchText(linkMatch[2]), url: link, snippet: cleanSearchText(snippetMatch?.[1] || "") });
-    if (results.length >= 6) break;
+      const response = await fetch(endpoint, {
+        headers: { "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36", "accept": "text/html,application/xhtml+xml" },
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!response.ok) { lastError = "محرك البحث أعاد رمز HTTP " + response.status; continue; }
+      const html = await response.text();
+      const anchors = html.match(/<a\\b[^>]*class=["'][^"']*result__a[^"']*["'][^>]*>[\\s\\S]*?<\\/a>/gi) || [];
+      const results = [];
+      for (const anchor of anchors) {
+        const href = anchor.match(/href=["']([^"']+)["']/i)?.[1];
+        if (!href) continue;
+        let link = href.replace(/&amp;/g, "&");
+        try { const parsed = new URL(link, "https://duckduckgo.com"); link = parsed.searchParams.get("uddg") || link; } catch {}
+        if (!/^https?:\\/\\//i.test(link)) continue;
+        const title = cleanSearchText(anchor.replace(/^.*?>/s, "").replace(/<\\/a>.*$/s, ""));
+        const pos = html.indexOf(anchor);
+        const tail = pos >= 0 ? html.slice(pos + anchor.length, pos + anchor.length + 1800) : "";
+        const snippet = cleanSearchText(tail.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)<\\/[^>]+>/i)?.[1] || "");
+        if (!results.some(item => item.url === link)) results.push({ title, url: link, snippet });
+        if (results.length >= 6) break;
+      }
+      if (results.length) return results;
+      lastError = /anomaly|captcha/i.test(html) ? "محرك البحث طلب تحققاً آلياً ولم يعرض النتائج." : "استجاب محرك البحث، لكنه لم يعرض نتائج قابلة للاستخراج.";
+    } catch (error) {
+      lastError = error?.name === "TimeoutError" ? "انتهت مهلة الاتصال بمحرك البحث." : "تعذر الاتصال بمحرك البحث (" + (error?.name || "NetworkError") + ").";
+    }
   }
-  return results;
+  throw new Error(lastError);
 }
 
 async function answerWithSearchFallback(env, message, history) {
   const results = await searchDuckDuckGo(message);
-  if (!results.length) return { ok: false, reason: "لم يعثر محرك البحث البديل على نتائج قابلة للاستخدام." };
-
-  // A search fallback must not depend on a second AI provider being configured.
-  // Return the retrieved snippets transparently, with their real source links.
-  const answer = "تعذر تشغيل نموذج الذكاء الاصطناعي للبحث حالياً، لكن عثرت على نتائج ويب فعلية.\n\n" +
-    results.map((r, i) => (i + 1) + ". " + (r.title || "نتيجة بحث") + "\n" +
-      (r.snippet || "لم يتوفر وصف مختصر لهذه النتيجة.") + "\nالرابط: " + r.url).join("\n\n") +
-    "\n\nهذه مقتطفات من نتائج البحث وليست ملخصاً تحقق منه نموذج ذكاء اصطناعي. افتح الروابط للتأكد من التفاصيل.";
+  const answer = "تعذر تشغيل نموذج الذكاء الاصطناعي للبحث حالياً، لكن عثرت على نتائج ويب فعلية.\\n\\n" +
+    results.map((r, i) => (i + 1) + ". " + (r.title || "نتيجة بحث") + "\\n" +
+      (r.snippet || "لم يتوفر وصف مختصر لهذه النتيجة.") + "\\nالرابط: " + r.url).join("\\n\\n") +
+    "\\n\\nهذه مقتطفات من نتائج البحث وليست ملخصاً تحقق منه نموذج ذكاء اصطناعي. افتح الروابط للتأكد من التفاصيل.";
   return { ok: true, answer, citations: results.map(r => ({ title: r.title || r.url, url: r.url })) };
 }
 
@@ -226,10 +230,16 @@ export default {
           try {
             const backup = await answerWithSearchFallback(env, message, history);
             if (backup.ok) {
-              return json({ answer: backup.answer, citations: backup.citations, model: "openrouter/free", provider: "openrouter+duckduckgo", fallbackUsed: true }, 200, cors);
+              return json({ answer: backup.answer, citations: backup.citations, model: "duckduckgo-search", provider: "duckduckgo", fallbackUsed: true }, 200, cors);
             }
           } catch (searchError) {
-            console.error("NEX independent search fallback failed", searchError?.name || "SearchError");
+            console.error("NEX independent search fallback failed", searchError?.message || searchError?.name || "SearchError");
+            return json({
+              error: "تعذر البحث الاحتياطي بعد تعطل Gemini: " + (searchError?.message || "محرك البحث لم يُرجع نتائج."),
+              stage: "independent-search-fallback",
+              providerStatus: response.status,
+              providerCode: payload?.error?.status || payload?.error?.code || null
+            }, 502, cors);
           }
         }
         if (!response.ok) {
