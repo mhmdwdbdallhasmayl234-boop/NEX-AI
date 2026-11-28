@@ -89,7 +89,7 @@ try {
     if (String(url).includes("generativelanguage.googleapis.com")) {
       throw new TypeError("simulated provider network failure");
     }
-    assert.match(String(url), /duckduckgo\\.com/);
+    assert.match(String(url), /duckduckgo\.com/);
     return new Response(
       '<a class="result__a" href="https://example.org/network-result">نتيجة عند تعطل الاتصال</a>',
       { status: 200, headers: { "content-type": "text/html" } }
