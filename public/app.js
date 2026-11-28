@@ -2,6 +2,22 @@ const $ = (id) => document.getElementById(id);
 const form = $("chatForm"), input = $("messageInput"), messagesEl = $("messages");
 let history = [];
 let busy = false;
+const CHAT_STORAGE_KEY = "nex_ai_chat_v1";
+function saveChat() {
+  try { localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(history)); }
+  catch { toast("تعذر حفظ المحادثة على هذا الجهاز."); }
+}
+function restoreChat() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]");
+    if (!Array.isArray(saved)) return;
+    history = saved.filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string");
+    if (history.length) {
+      $("welcome").hidden = true;
+      history.forEach(item => addMessage(item.role, item.content));
+    }
+  } catch { history = []; }
+}
 
 function toast(message) {
   const el = $("toast"); el.textContent = message; el.classList.add("show");
@@ -36,7 +52,7 @@ function setBusy(value) {
 async function sendMessage(text) {
   text = String(text || "").trim();
   if (!text || busy) return;
-  addMessage("user", text); history.push({ role: "user", content: text });
+  addMessage("user", text); history.push({ role: "user", content: text }); saveChat();
   input.value = ""; input.style.height = "auto"; setBusy(true);
   const pending = addMessage("assistant", "NEX AI يتصل بالخادم...");
   pending.querySelector(".bubble").classList.add("typing");
@@ -67,7 +83,7 @@ async function sendMessage(text) {
       });
       pending.querySelector(".bubble").appendChild(box);
     }
-    history.push({ role: "assistant", content: data.answer });
+    history.push({ role: "assistant", content: data.answer }); saveChat();
   } catch (error) {
     const message = error.name === "AbortError" ? "انتهت مهلة الاتصال بعد 58 ثانية. تحقق من الخادم ثم أعد المحاولة." : (error.message || "تعذر الاتصال بالخادم.");
     const bubble = pending.querySelector(".bubble");
@@ -82,7 +98,7 @@ form.addEventListener("submit", e => { e.preventDefault(); sendMessage(input.val
 input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 170) + "px"; });
 input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
 document.querySelectorAll(".suggestion").forEach(button => button.addEventListener("click", () => sendMessage(button.dataset.prompt)));
-$("newChat").addEventListener("click", () => { history = []; messagesEl.replaceChildren(); $("welcome").hidden = false; $("sidebar").classList.remove("open"); input.focus(); });
+$("newChat").addEventListener("click", () => { history = []; localStorage.removeItem(CHAT_STORAGE_KEY); messagesEl.replaceChildren(); $("welcome").hidden = false; $("sidebar").classList.remove("open"); input.focus(); });
 $("menuButton").addEventListener("click", () => $("sidebar").classList.toggle("open"));
 
 $("voiceButton").addEventListener("click", () => {
@@ -97,3 +113,5 @@ $("voiceButton").addEventListener("click", () => {
 fetch("/api/health").then(r => r.json()).then(data => {
   if (!data.apiKeyConfigured) toast("واجهة NEX جاهزة، لكن مفتاح Gemini يحتاج إلى ضبط في الخادم.");
 }).catch(() => toast("تعذر فحص اتصال الخادم."));
+
+restoreChat();
