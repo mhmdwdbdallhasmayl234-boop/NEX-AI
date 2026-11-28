@@ -1,0 +1,28 @@
+name: NEX quality checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  smoke-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          node --experimental-default-type=module --check src/index.js
+          node --check public/app.js
+          node --check public/sw.js
+      - name: Validate app manifest
+        run: node -e "JSON.parse(require('fs').readFileSync('public/manifest.webmanifest','utf8')); console.log('Manifest JSON is valid')"
+      - name: Run worker smoke tests
+        run: node --experimental-default-type=module tests/smoke.mjs
