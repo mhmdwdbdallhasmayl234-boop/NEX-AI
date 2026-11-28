@@ -84,7 +84,7 @@ async function searchDuckDuckGo(query) {
         if (!href) continue;
         let link = href.replace(/&amp;/g, "&");
         try { const parsed = new URL(link, "https://duckduckgo.com"); link = parsed.searchParams.get("uddg") || link; } catch {}
-        if (!/^https?:\\/\\//i.test(link)) continue;
+        if (!/^https?:\/\//i.test(link)) continue;
         const title = cleanSearchText(anchor.replace(/^.*?>/s, "").replace(/<\/a>.*$/s, ""));
         const pos = html.indexOf(anchor);
         const tail = pos >= 0 ? html.slice(pos + anchor.length, pos + anchor.length + 1800) : "";
