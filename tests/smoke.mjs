@@ -83,4 +83,29 @@ try {
   globalThis.fetch = searchOriginalFetch;
 }
 
+const networkSearchOriginalFetch = globalThis.fetch;
+try {
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("generativelanguage.googleapis.com")) {
+      throw new TypeError("simulated provider network failure");
+    }
+    assert.match(String(url), /duckduckgo\\.com/);
+    return new Response(
+      '<a class="result__a" href="https://example.org/network-result">نتيجة عند تعطل الاتصال</a>',
+      { status: 200, headers: { "content-type": "text/html" } }
+    );
+  };
+  const searchedAfterNetworkFailure = await worker.fetch(new Request("https://nex.test/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message: "ابحث عن معلومة", webSearch: true })
+  }), env);
+  assert.equal(searchedAfterNetworkFailure.status, 200, "web search should fall back when Gemini network request fails");
+  const networkSearchBody = await searchedAfterNetworkFailure.json();
+  assert.equal(networkSearchBody.provider, "duckduckgo");
+  assert.match(networkSearchBody.answer, /نتيجة عند تعطل الاتصال/);
+} finally {
+  globalThis.fetch = networkSearchOriginalFetch;
+}
+
 console.log("NEX smoke tests passed: health, validation, assets, chat, web search fallback.");
