@@ -1,11 +1,22 @@
 {
+  "id": "/",
   "name": "NEX AI — فكّر بلا حدود",
   "short_name": "NEX AI",
   "description": "مساعدك الذكي باللغة العربية",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#090e1b",
-  "theme_color": "#0b1020"
+  "theme_color": "#0b1020",
+  "icons": [
+    {
+      "src": "/icons/nex-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }
