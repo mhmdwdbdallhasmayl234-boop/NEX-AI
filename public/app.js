@@ -6,24 +6,24 @@ const STORAGE_KEY = 'nex_ai_conversations_v1';
 let conversations = [];
 let activeConversationId = null;
 function loadConversations(){try{const v=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');conversations=Array.isArray(v)?v:[]}catch{conversations=[]}renderConversationList()}
-function persistConversation(){if(!history.length)return;if(!activeConversationId)activeConversationId=(crypto.randomUUID?crypto.randomUUID():String(Date.now()));let item=conversations.find(x=>x.id===activeConversationId);if(!item){item={id:activeConversationId,title:(history.find(x=>x.role==='user')||{}).content?.slice(0,42)||'محادثة جديدة',updatedAt:Date.now(),messages:[]};conversations.unshift(item)}item.messages=history.slice(-100);item.updatedAt=Date.now();conversations.sort((a,b)=>b.updatedAt-a.updatedAt);conversations=conversations.slice(0,50);try{localStorage.setItem(STORAGE_KEY,JSON.stringify(conversations))}catch{toast('مساحة حفظ الهاتف ممتلئة؛ احذف بعض بيانات المتصفح.')}renderConversationList()}
+function persistConversation(){if(!history.length)return;if(!activeConversationId)activeConversationId=(globalThis.crypto?.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2));let item=conversations.find(x=>x.id===activeConversationId);if(!item){item={id:activeConversationId,title:(history.find(x=>x.role==='user')||{}).content?.slice(0,42)||'محادثة جديدة',updatedAt:Date.now(),messages:[]};conversations.unshift(item)}item.messages=history.slice(-100);item.updatedAt=Date.now();conversations.sort((a,b)=>b.updatedAt-a.updatedAt);conversations=conversations.slice(0,50);try{localStorage.setItem(STORAGE_KEY,JSON.stringify(conversations))}catch{toast('مساحة حفظ الهاتف ممتلئة؛ احذف بعض بيانات المتصفح.')}renderConversationList()}
 function renderConversationList(){let box=document.getElementById('conversationHistory');if(!box){box=document.createElement('div');box.id='conversationHistory';box.className='conversation-history';const label=document.querySelector('.side-label');if(label)label.insertAdjacentElement('afterend',box)}if(!box)return;box.replaceChildren();const heading=document.createElement('div');heading.className='side-label';heading.textContent='محادثاتك المحفوظة';box.appendChild(heading);conversations.forEach(item=>{const b=document.createElement('button');b.className='history-item';b.textContent=item.title||'محادثة';b.title=item.title||'محادثة';b.addEventListener('click',()=>openConversation(item.id));box.appendChild(b)});if(!conversations.length){const empty=document.createElement('small');empty.className='history-empty';empty.textContent='ستظهر محادثاتك هنا';box.appendChild(empty)}}
 function openConversation(id){const item=conversations.find(x=>x.id===id);if(!item)return;activeConversationId=id;history=Array.isArray(item.messages)?item.messages.slice():[];messagesEl.replaceChildren();$('welcome').hidden=history.length>0;history.forEach(m=>addMessage(m.role==='assistant'?'assistant':'user',m.content));$('sidebar').classList.remove('open')}
-const CHAT_STORAGE_KEY = "nex_ai_chat_v1";
-function saveChat() {
-  try { localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(history)); }
-  catch { toast("تعذر حفظ المحادثة على هذا الجهاز."); }
-}
 function restoreChat() {
+  let legacy = [];
   try {
-    const saved = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]");
-    if (!Array.isArray(saved)) return;
-    history = saved.filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string");
-    if (history.length) {
-      $("welcome").hidden = true;
-      history.forEach(item => addMessage(item.role, item.content));
-    }
-  } catch { history = []; }
+    const saved = JSON.parse(localStorage.getItem("nex_ai_chat_v1") || "[]");
+    if (Array.isArray(saved)) legacy = saved.filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string");
+  } catch {}
+  if (conversations.length) {
+    openConversation(conversations[0].id);
+  } else if (legacy.length) {
+    history = legacy;
+    activeConversationId = null;
+    persistConversation();
+    openConversation(activeConversationId);
+  }
+  try { localStorage.removeItem("nex_ai_chat_v1"); } catch {}
 }
 
 function toast(message) {
@@ -59,7 +59,7 @@ function setBusy(value) {
 async function sendMessage(text) {
   text = String(text || "").trim();
   if (!text || busy) return;
-  addMessage("user", text); history.push({ role: "user", content: text }); persistConversation(); saveChat();
+  addMessage("user", text); history.push({ role: "user", content: text }); persistConversation();
   input.value = ""; input.style.height = "auto"; setBusy(true);
   const pending = addMessage("assistant", "NEX AI يتصل بالخادم...");
   pending.querySelector(".bubble").classList.add("typing");
@@ -90,7 +90,7 @@ async function sendMessage(text) {
       });
       pending.querySelector(".bubble").appendChild(box);
     }
-    history.push({ role: "assistant", content: data.answer }); persistConversation(); saveChat();
+    history.push({ role: "assistant", content: data.answer }); persistConversation();
   } catch (error) {
     const message = error.name === "AbortError" ? "انتهت مهلة الاتصال بعد 58 ثانية. تحقق من الخادم ثم أعد المحاولة." : (error.message || "تعذر الاتصال بالخادم.");
     const bubble = pending.querySelector(".bubble");
@@ -98,14 +98,14 @@ async function sendMessage(text) {
     bubble.classList.remove("typing");
     bubble.style.borderColor = "#a85b68";
     toast(message);
-    history.pop();
+    history.pop(); persistConversation();
   } finally { clearTimeout(timer); setBusy(false); input.focus(); }
 }
 form.addEventListener("submit", e => { e.preventDefault(); sendMessage(input.value); });
 input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 170) + "px"; });
 input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
 document.querySelectorAll(".suggestion").forEach(button => button.addEventListener("click", () => sendMessage(button.dataset.prompt)));
-$("newChat").addEventListener("click", () => { history = []; localStorage.removeItem(CHAT_STORAGE_KEY); messagesEl.replaceChildren(); $("welcome").hidden = false; $("sidebar").classList.remove("open"); input.focus(); });
+$("newChat").addEventListener("click", () => { history = []; activeConversationId = null; messagesEl.replaceChildren(); $("welcome").hidden = false; $("sidebar").classList.remove("open"); input.focus(); });
 $("menuButton").addEventListener("click", () => $("sidebar").classList.toggle("open"));
 
 $("voiceButton").addEventListener("click", () => {
