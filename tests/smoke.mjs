@@ -75,6 +75,8 @@ try {
   const searchedBody = await searched.json();
   assert.equal(searchedBody.provider, "duckduckgo");
   assert.match(searchedBody.answer, /خبر تجريبي/);
+  assert.ok(searchedBody.answer.includes("\n\n"), "search results should use real line breaks");
+  assert.ok(!searchedBody.answer.includes("\\n"), "search results should not show escaped newline text");
   assert.equal(searchedBody.citations?.[0]?.url, "https://example.com/latest");
   assert.equal(providerCalls, 2, "search fallback should run after both Gemini attempts");
 } finally {
