@@ -2,6 +2,13 @@ const $ = (id) => document.getElementById(id);
 const form = $("chatForm"), input = $("messageInput"), messagesEl = $("messages");
 let history = [];
 let busy = false;
+const STORAGE_KEY = 'nex_ai_conversations_v1';
+let conversations = [];
+let activeConversationId = null;
+function loadConversations(){try{const v=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');conversations=Array.isArray(v)?v:[]}catch{conversations=[]}renderConversationList()}
+function persistConversation(){if(!history.length)return;if(!activeConversationId)activeConversationId=(crypto.randomUUID?crypto.randomUUID():String(Date.now()));let item=conversations.find(x=>x.id===activeConversationId);if(!item){item={id:activeConversationId,title:(history.find(x=>x.role==='user')||{}).content?.slice(0,42)||'محادثة جديدة',updatedAt:Date.now(),messages:[]};conversations.unshift(item)}item.messages=history.slice(-100);item.updatedAt=Date.now();conversations.sort((a,b)=>b.updatedAt-a.updatedAt);conversations=conversations.slice(0,50);try{localStorage.setItem(STORAGE_KEY,JSON.stringify(conversations))}catch{toast('مساحة حفظ الهاتف ممتلئة؛ احذف بعض بيانات المتصفح.')}renderConversationList()}
+function renderConversationList(){let box=document.getElementById('conversationHistory');if(!box){box=document.createElement('div');box.id='conversationHistory';box.className='conversation-history';const label=document.querySelector('.side-label');if(label)label.insertAdjacentElement('afterend',box)}if(!box)return;box.replaceChildren();const heading=document.createElement('div');heading.className='side-label';heading.textContent='محادثاتك المحفوظة';box.appendChild(heading);conversations.forEach(item=>{const b=document.createElement('button');b.className='history-item';b.textContent=item.title||'محادثة';b.title=item.title||'محادثة';b.addEventListener('click',()=>openConversation(item.id));box.appendChild(b)});if(!conversations.length){const empty=document.createElement('small');empty.className='history-empty';empty.textContent='ستظهر محادثاتك هنا';box.appendChild(empty)}}
+function openConversation(id){const item=conversations.find(x=>x.id===id);if(!item)return;activeConversationId=id;history=Array.isArray(item.messages)?item.messages.slice():[];messagesEl.replaceChildren();$('welcome').hidden=history.length>0;history.forEach(m=>addMessage(m.role==='assistant'?'assistant':'user',m.content));$('sidebar').classList.remove('open')}
 const CHAT_STORAGE_KEY = "nex_ai_chat_v1";
 function saveChat() {
   try { localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(history)); }
@@ -52,7 +59,7 @@ function setBusy(value) {
 async function sendMessage(text) {
   text = String(text || "").trim();
   if (!text || busy) return;
-  addMessage("user", text); history.push({ role: "user", content: text }); saveChat();
+  addMessage("user", text); history.push({ role: "user", content: text }); persistConversation(); saveChat();
   input.value = ""; input.style.height = "auto"; setBusy(true);
   const pending = addMessage("assistant", "NEX AI يتصل بالخادم...");
   pending.querySelector(".bubble").classList.add("typing");
@@ -83,7 +90,7 @@ async function sendMessage(text) {
       });
       pending.querySelector(".bubble").appendChild(box);
     }
-    history.push({ role: "assistant", content: data.answer }); saveChat();
+    history.push({ role: "assistant", content: data.answer }); persistConversation(); saveChat();
   } catch (error) {
     const message = error.name === "AbortError" ? "انتهت مهلة الاتصال بعد 58 ثانية. تحقق من الخادم ثم أعد المحاولة." : (error.message || "تعذر الاتصال بالخادم.");
     const bubble = pending.querySelector(".bubble");
@@ -110,6 +117,7 @@ $("voiceButton").addEventListener("click", () => {
   recognition.start();
 });
 
+loadConversations();
 fetch("/api/health").then(r => r.json()).then(data => {
   if (!data.apiKeyConfigured) toast("واجهة NEX جاهزة، لكن مفتاح Gemini يحتاج إلى ضبط في الخادم.");
 }).catch(() => toast("تعذر فحص اتصال الخادم."));
