@@ -96,11 +96,14 @@ async function searchDuckDuckGo(query) {
 async function answerWithSearchFallback(env, message, history) {
   const results = await searchDuckDuckGo(message);
   if (!results.length) return { ok: false, reason: "لم يعثر محرك البحث البديل على نتائج قابلة للاستخدام." };
-  const sourceText = results.map((r, i) => (i + 1) + ". " + r.title + "\n" + r.snippet + "\nالرابط: " + r.url).join("\n\n");
-  const prompt = "أجب عن سؤال المستخدم بالاعتماد على نتائج البحث التالية. لا تضف حقائق غير مدعومة، واذكر الروابط التي اعتمدت عليها في قسم المصادر. إذا كانت النتائج غير كافية فصرّح بذلك.\n\nسؤال المستخدم: " + message + "\n\nنتائج البحث:\n" + sourceText;
-  const answer = await callOpenRouter(env, prompt, history);
-  if (!answer.ok) return { ok: false, reason: "تعذر توليد إجابة من نتائج البحث." };
-  return { ok: true, answer: answer.answer, citations: results.map(r => ({ title: r.title, url: r.url })) };
+
+  // A search fallback must not depend on a second AI provider being configured.
+  // Return the retrieved snippets transparently, with their real source links.
+  const answer = "تعذر تشغيل نموذج الذكاء الاصطناعي للبحث حالياً، لكن عثرت على نتائج ويب فعلية.\n\n" +
+    results.map((r, i) => (i + 1) + ". " + (r.title || "نتيجة بحث") + "\n" +
+      (r.snippet || "لم يتوفر وصف مختصر لهذه النتيجة.") + "\nالرابط: " + r.url).join("\n\n") +
+    "\n\nهذه مقتطفات من نتائج البحث وليست ملخصاً تحقق منه نموذج ذكاء اصطناعي. افتح الروابط للتأكد من التفاصيل.";
+  return { ok: true, answer, citations: results.map(r => ({ title: r.title || r.url, url: r.url })) };
 }
 
 function extractOutput(payload) {
