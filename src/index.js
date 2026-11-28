@@ -278,6 +278,20 @@ export default {
       } catch (error) {
         const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
         console.error("NEX Gemini request failed", error?.name || "FetchError");
+        if (body?.webSearch === true) {
+          try {
+            const backup = await answerWithSearchFallback(env, message, history);
+            return json({
+              answer: backup.answer,
+              citations: backup.citations,
+              model: "duckduckgo-search",
+              provider: "duckduckgo",
+              fallbackUsed: true
+            }, 200, cors);
+          } catch (searchError) {
+            console.error("NEX search fallback after network failure failed", searchError?.message || searchError?.name || "SearchError");
+          }
+        }
         return json({
           error: timedOut
             ? "تأخر رد Gemini أكثر من 50 ثانية. أعد المحاولة."
