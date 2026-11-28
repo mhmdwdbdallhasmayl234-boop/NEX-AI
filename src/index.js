@@ -77,7 +77,7 @@ async function searchDuckDuckGo(query) {
       });
       if (!response.ok) { lastError = "محرك البحث أعاد رمز HTTP " + response.status; continue; }
       const html = await response.text();
-      const anchors = html.match(/<a\\b[^>]*class=["'][^"']*result__a[^"']*["'][^>]*>[\\s\\S]*?<\\/a>/gi) || [];
+      const anchors = html.match(/<a\b[^>]*class=["'][^"']*result__a[^"']*["'][^>]*>[\s\\S]*?<\/a>/gi) || [];
       const results = [];
       for (const anchor of anchors) {
         const href = anchor.match(/href=["']([^"']+)["']/i)?.[1];
@@ -85,10 +85,10 @@ async function searchDuckDuckGo(query) {
         let link = href.replace(/&amp;/g, "&");
         try { const parsed = new URL(link, "https://duckduckgo.com"); link = parsed.searchParams.get("uddg") || link; } catch {}
         if (!/^https?:\\/\\//i.test(link)) continue;
-        const title = cleanSearchText(anchor.replace(/^.*?>/s, "").replace(/<\\/a>.*$/s, ""));
+        const title = cleanSearchText(anchor.replace(/^.*?>/s, "").replace(/<\/a>.*$/s, ""));
         const pos = html.indexOf(anchor);
         const tail = pos >= 0 ? html.slice(pos + anchor.length, pos + anchor.length + 1800) : "";
-        const snippet = cleanSearchText(tail.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)<\\/[^>]+>/i)?.[1] || "");
+        const snippet = cleanSearchText(tail.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\\S]*?)<\/[^>]+>/i)?.[1] || "");
         if (!results.some(item => item.url === link)) results.push({ title, url: link, snippet });
         if (results.length >= 6) break;
       }
