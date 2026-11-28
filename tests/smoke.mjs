@@ -49,4 +49,36 @@ try {
   globalThis.fetch = originalFetch;
 }
 
-console.log("NEX smoke tests passed: health, validation, assets, chat response.");
+
+const searchOriginalFetch = globalThis.fetch;
+try {
+  let providerCalls = 0;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("generativelanguage.googleapis.com")) {
+      providerCalls++;
+      return new Response(JSON.stringify({ error: { status: "RESOURCE_EXHAUSTED" } }), {
+        status: 429, headers: { "content-type": "application/json" }
+      });
+    }
+    assert.match(String(url), /duckduckgo\.com/);
+    return new Response(
+      '<a class="result__a" href="https://example.com/latest">خبر تجريبي</a><div class="result__snippet">وصف نتيجة البحث</div>',
+      { status: 200, headers: { "content-type": "text/html" } }
+    );
+  };
+  const searched = await worker.fetch(new Request("https://nex.test/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message: "آخر الأخبار", webSearch: true })
+  }), env);
+  assert.equal(searched.status, 200, "web search should fall back to DuckDuckGo when Gemini quota is exhausted");
+  const searchedBody = await searched.json();
+  assert.equal(searchedBody.provider, "duckduckgo");
+  assert.match(searchedBody.answer, /خبر تجريبي/);
+  assert.equal(searchedBody.citations?.[0]?.url, "https://example.com/latest");
+  assert.equal(providerCalls, 2, "search fallback should run after both Gemini attempts");
+} finally {
+  globalThis.fetch = searchOriginalFetch;
+}
+
+console.log("NEX smoke tests passed: health, validation, assets, chat, web search fallback.");
