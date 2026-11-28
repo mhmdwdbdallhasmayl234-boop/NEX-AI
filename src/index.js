@@ -103,10 +103,10 @@ async function searchDuckDuckGo(query) {
 
 async function answerWithSearchFallback(env, message, history) {
   const results = await searchDuckDuckGo(message);
-  const answer = "تعذر تشغيل نموذج الذكاء الاصطناعي للبحث حالياً، لكن عثرت على نتائج ويب فعلية.\\n\\n" +
-    results.map((r, i) => (i + 1) + ". " + (r.title || "نتيجة بحث") + "\\n" +
-      (r.snippet || "لم يتوفر وصف مختصر لهذه النتيجة.") + "\\nالرابط: " + r.url).join("\\n\\n") +
-    "\\n\\nهذه مقتطفات من نتائج البحث وليست ملخصاً تحقق منه نموذج ذكاء اصطناعي. افتح الروابط للتأكد من التفاصيل.";
+  const answer = "تعذر تشغيل نموذج الذكاء الاصطناعي للبحث حالياً، لكن عثرت على نتائج ويب فعلية.\n\n" +
+    results.map((r, i) => (i + 1) + ". " + (r.title || "نتيجة بحث") + "\n" +
+      (r.snippet || "لم يتوفر وصف مختصر لهذه النتيجة.") + "\nالرابط: " + r.url).join("\n\n") +
+    "\n\nهذه مقتطفات من نتائج البحث وليست ملخصاً تحقق منه نموذج ذكاء اصطناعي. افتح الروابط للتأكد من التفاصيل.";
   return { ok: true, answer, citations: results.map(r => ({ title: r.title || r.url, url: r.url })) };
 }
 
