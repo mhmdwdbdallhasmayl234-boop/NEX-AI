@@ -108,4 +108,34 @@ try {
   globalThis.fetch = networkSearchOriginalFetch;
 }
 
+
+const visionOriginalFetch = globalThis.fetch;
+try {
+  globalThis.fetch = async (url, options) => {
+    assert.match(String(url), /models\\/gemini-2\\.0-flash:generateContent/);
+    const requestBody = JSON.parse(options.body);
+    const imagePart = requestBody.contents[0].parts.find(part => part.inlineData);
+    assert.equal(imagePart.inlineData.mimeType, "image/png");
+    assert.equal(imagePart.inlineData.data, "aGVsbG8=");
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: "هذه صورة تجريبية." }] } }]
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const vision = await worker.fetch(new Request("https://nex.test/api/chat", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message: "ماذا ترى؟", image: "data:image/png;base64,aGVsbG8=" })
+  }), env);
+  assert.equal(vision.status, 200, "vision request should return 200");
+  const visionBody = await vision.json();
+  assert.equal(visionBody.answer, "هذه صورة تجريبية.");
+  assert.equal(visionBody.provider, "gemini-vision");
+} finally {
+  globalThis.fetch = visionOriginalFetch;
+}
+const rejectedImage = await worker.fetch(new Request("https://nex.test/api/chat", {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ message: "حلل", image: "data:image/gif;base64,aGVsbG8=" })
+}), env);
+assert.equal(rejectedImage.status, 400, "unsupported image MIME types should be rejected");
+
 console.log("NEX smoke tests passed: health, validation, assets, chat, web search fallback.");
