@@ -106,6 +106,8 @@ async function sendMessage(text) {
     if (typeof data.answer !== "string" || !data.answer.trim()) throw new Error("وصل رد فارغ من الخادم. أعد المحاولة.");
     pending.querySelector(".bubble").textContent = data.answer;
     pending.querySelector(".bubble").classList.remove("typing");
+    addSpeakButton(pending.querySelector(".bubble"), data.answer);
+    if (autoSpeakReplies) speakReply(data.answer);
     if (data.citations?.length) {
       const box = document.createElement("div"); box.className = "citations";
       const title = document.createElement("div"); title.textContent = "المصادر"; box.appendChild(title);
