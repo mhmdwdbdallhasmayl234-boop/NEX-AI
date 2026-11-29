@@ -112,7 +112,7 @@ async function answerWithSearchFallback(env, message, history) {
 
 
 async function callGeminiVision(env, message, imageDataUrl) {
-  const match = /^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(imageDataUrl);
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(imageDataUrl);
   if (!match) return { error: "صيغة الصورة غير مدعومة. استخدم JPG أو PNG أو WEBP." };
   const mimeType = match[1];
   const base64 = match[2];
