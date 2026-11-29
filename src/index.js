@@ -117,7 +117,7 @@ async function callGeminiVision(env, message, imageDataUrl) {
   const mimeType = match[1];
   const base64 = match[2];
   if (base64.length > 5600000) return { error: "حجم الصورة كبير. الحد الأقصى 4 ميغابايت." };
-  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent", {
+  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent", {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
     body: JSON.stringify({
