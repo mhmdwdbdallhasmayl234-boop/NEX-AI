@@ -26,6 +26,32 @@ function restoreChat() {
   try { localStorage.removeItem("nex_ai_chat_v1"); } catch {}
 }
 
+let autoSpeakReplies = false;
+function speakReply(text) {
+  if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+    toast("ميزة الصوت غير مدعومة في هذا المتصفح.");
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(String(text || "").slice(0, 5000));
+  utterance.lang = "ar";
+  utterance.rate = 0.95;
+  utterance.pitch = 1;
+  const voices = window.speechSynthesis.getVoices();
+  const arabicVoice = voices.find(voice => /^ar([_-]|$)/i.test(voice.lang));
+  if (arabicVoice) utterance.voice = arabicVoice;
+  window.speechSynthesis.speak(utterance);
+}
+function addSpeakButton(bubble, text) {
+  if (!("speechSynthesis" in window)) return;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "speak-reply";
+  button.textContent = "🔊 استمع للرد";
+  button.setAttribute("aria-label", "استمع إلى رد NEX صوتياً");
+  button.addEventListener("click", () => speakReply(text));
+  bubble.appendChild(button);
+}
 function toast(message) {
   const el = $("toast"); el.textContent = message; el.classList.add("show");
   setTimeout(() => el.classList.remove("show"), 4500);
@@ -107,6 +133,14 @@ input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) {
 document.querySelectorAll(".suggestion").forEach(button => button.addEventListener("click", () => sendMessage(button.dataset.prompt)));
 $("newChat").addEventListener("click", () => { history = []; activeConversationId = null; messagesEl.replaceChildren(); $("welcome").hidden = false; $("sidebar").classList.remove("open"); input.focus(); });
 $("menuButton").addEventListener("click", () => $("sidebar").classList.toggle("open"));
+
+$("voiceReplyToggle").addEventListener("click", () => {
+  autoSpeakReplies = !autoSpeakReplies;
+  $("voiceReplyToggle").setAttribute("aria-pressed", String(autoSpeakReplies));
+  $("voiceReplyToggle").textContent = autoSpeakReplies ? "🔊 الردود الصوتية مفعّلة" : "🔇 الردود الصوتية متوقفة";
+  if (!autoSpeakReplies && "speechSynthesis" in window) window.speechSynthesis.cancel();
+  toast(autoSpeakReplies ? "سأقرأ ردودي بصوت مسموع." : "تم إيقاف القراءة الصوتية التلقائية.");
+});
 
 $("voiceButton").addEventListener("click", () => {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
