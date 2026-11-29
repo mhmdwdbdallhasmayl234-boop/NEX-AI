@@ -51,9 +51,16 @@
         </div>
         <form class="composer" id="chatForm">
           <textarea id="messageInput" rows="1" maxlength="12000" placeholder="اكتب رسالتك إلى NEX AI..." aria-label="رسالتك"></textarea>
+          <div id="imagePreview" class="image-preview" hidden>
+            <img id="previewImage" alt="معاينة الصورة المرفقة">
+            <button type="button" id="removeImage" class="remove-image" aria-label="إزالة الصورة">✕</button>
+            <span id="imageName"></span>
+          </div>
           <div class="composer-bottom">
             <span class="hint">Enter للإرسال · Shift + Enter لسطر جديد</span>
             <div class="composer-actions">
+              <input type="file" id="imageInput" accept="image/jpeg,image/png,image/webp" hidden>
+              <button type="button" class="icon-button" id="attachButton" title="إرفاق صورة" aria-label="إرفاق صورة">📎</button>
               <button type="button" class="icon-button" id="voiceButton" title="الإملاء الصوتي" aria-label="الإملاء الصوتي">🎙</button>
               <button type="submit" class="send-button" id="sendButton"><span>إرسال</span> ↑</button>
             </div>
