@@ -110,6 +110,31 @@ async function answerWithSearchFallback(env, message, history) {
   return { ok: true, answer, citations: results.map(r => ({ title: r.title || r.url, url: r.url })) };
 }
 
+
+async function callGeminiVision(env, message, imageDataUrl) {
+  const match = /^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(imageDataUrl);
+  if (!match) return { error: "صيغة الصورة غير مدعومة. استخدم JPG أو PNG أو WEBP." };
+  const mimeType = match[1];
+  const base64 = match[2];
+  if (base64.length > 5600000) return { error: "حجم الصورة كبير. الحد الأقصى 4 ميغابايت." };
+  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION + "\\nحلّل الصور المرفقة بدقة، واذكر ما لا يمكنك الجزم به." }] },
+      contents: [{ role: "user", parts: [
+        { text: message || "حلّل هذه الصورة واشرح ما يظهر فيها." },
+        { inlineData: { mimeType, data: base64 } }
+      ] }],
+      generationConfig: { temperature: 0.4, maxOutputTokens: 1800 }
+    }),
+    signal: AbortSignal.timeout(45000)
+  });
+  const payload = await response.json().catch(() => ({}));
+  const answer = payload?.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
+  return { response, payload, answer };
+}
+
 function extractOutput(payload) {
   if (typeof payload?.output_text === "string" && payload.output_text.trim()) return payload.output_text.trim();
   const texts = [];
@@ -158,7 +183,23 @@ export default {
       }
 
       const message = String(body?.message || "").trim();
-      if (!message) return json({ error: "اكتب رسالتك أولاً." }, 400, cors);
+      if (body?.image) {
+        if (!env.GEMINI_API_KEY) return json({ error: "مفتاح Gemini غير مضبوط في إعدادات الخادم." }, 503, cors);
+        if (message.length > 12000) return json({ error: "الرسالة طويلة جداً." }, 413, cors);
+        try {
+          const vision = await callGeminiVision(env, message, String(body.image));
+          if (vision.error) return json({ error: vision.error }, 400, cors);
+          if (!vision.response.ok) return json({
+            error: vision.payload?.error?.message || "تعذر تحليل الصورة حالياً.",
+            stage: "gemini-vision", providerStatus: vision.response.status
+          }, vision.response.status === 429 ? 429 : 502, cors);
+          if (!vision.answer) return json({ error: "لم يصل رد واضح من محلل الصور." }, 502, cors);
+          return json({ answer: vision.answer, citations: [], model: "gemini-2.0-flash", provider: "gemini-vision" }, 200, cors);
+        } catch (error) {
+          return json({ error: "تعذر الاتصال بخدمة تحليل الصور.", stage: "vision-network" }, 502, cors);
+        }
+      }
+      if (!message) return json({ error: "اكتب رسالتك أو أرفق صورة أولاً." }, 400, cors);
       if (message.length > 12000) return json({ error: "الرسالة طويلة جداً. اختصرها قليلاً." }, 413, cors);
 
       const history = Array.isArray(body?.history) ? body.history.slice(-10) : [];
