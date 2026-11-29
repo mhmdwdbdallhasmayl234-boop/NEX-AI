@@ -6,3 +6,5 @@
 
 /* Saved conversation history */
 .conversation-history{margin-top:18px;display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow:auto}.history-item{display:block;width:100%;text-align:right;border:1px solid transparent;background:rgba(255,255,255,.045);color:inherit;padding:10px 12px;border-radius:10px;font:inherit;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.history-item:hover{background:rgba(255,255,255,.09);border-color:rgba(130,160,255,.25)}.history-empty{opacity:.6;padding:8px 10px;font-size:12px}
+
+.voice-reply-toggle,.speak-reply{border:1px solid #344866;background:#17243a;color:#c9d8f5;border-radius:9px;padding:7px 10px;font:inherit;font-size:11px;cursor:pointer}.voice-reply-toggle[aria-pressed="true"]{border-color:#4d9e8d;color:#a7ead8}.speak-reply{display:block;margin-top:10px;background:#1b2942}.voice-reply-toggle:focus-visible,.speak-reply:focus-visible{outline:2px solid #8294ff;outline-offset:2px}@media(max-width:760px){.composer-tools{flex-wrap:wrap}.voice-reply-toggle{font-size:10px;padding:6px 8px}}
