@@ -5,6 +5,8 @@ let busy = false;
 const STORAGE_KEY = 'nex_ai_conversations_v1';
 let conversations = [];
 let activeConversationId = null;
+let selectedImageData = null;
+let selectedImageFile = null;
 function loadConversations(){try{const v=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');conversations=Array.isArray(v)?v:[]}catch{conversations=[]}renderConversationList()}
 function persistConversation(){if(!history.length)return;if(!activeConversationId)activeConversationId=(globalThis.crypto?.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2));let item=conversations.find(x=>x.id===activeConversationId);if(!item){item={id:activeConversationId,title:(history.find(x=>x.role==='user')||{}).content?.slice(0,42)||'محادثة جديدة',updatedAt:Date.now(),messages:[]};conversations.unshift(item)}item.messages=history.slice(-100);item.updatedAt=Date.now();conversations.sort((a,b)=>b.updatedAt-a.updatedAt);conversations=conversations.slice(0,50);try{localStorage.setItem(STORAGE_KEY,JSON.stringify(conversations))}catch{toast('مساحة حفظ الهاتف ممتلئة؛ احذف بعض بيانات المتصفح.')}renderConversationList()}
 function renderConversationList(){let box=document.getElementById('conversationHistory');if(!box){box=document.createElement('div');box.id='conversationHistory';box.className='conversation-history';const label=document.querySelector('.side-label');if(label)label.insertAdjacentElement('afterend',box)}if(!box)return;box.replaceChildren();const heading=document.createElement('div');heading.className='side-label';heading.textContent='محادثاتك المحفوظة';box.appendChild(heading);conversations.forEach(item=>{const b=document.createElement('button');b.className='history-item';b.textContent=item.title||'محادثة';b.title=item.title||'محادثة';b.addEventListener('click',()=>openConversation(item.id));box.appendChild(b)});if(!conversations.length){const empty=document.createElement('small');empty.className='history-empty';empty.textContent='ستظهر محادثاتك هنا';box.appendChild(empty)}}
@@ -94,7 +96,7 @@ async function sendMessage(text) {
   try {
     const response = await fetch("/api/chat", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ message: text, history: history.slice(0, -1), webSearch: $("webSearch").checked }),
+      body: JSON.stringify({ message: text, image: imageForRequest || undefined, history: history.slice(0, -1), webSearch: $("webSearch").checked }),
       signal: controller.signal,
       cache: "no-store"
     });
@@ -119,6 +121,7 @@ async function sendMessage(text) {
       pending.querySelector(".bubble").appendChild(box);
     }
     history.push({ role: "assistant", content: data.answer }); persistConversation();
+    if (imageForRequest) clearSelectedImage();
   } catch (error) {
     const message = error.name === "AbortError" ? "انتهت مهلة الاتصال بعد 58 ثانية. تحقق من الخادم ثم أعد المحاولة." : (error.message || "تعذر الاتصال بالخادم.");
     const bubble = pending.querySelector(".bubble");
@@ -129,6 +132,37 @@ async function sendMessage(text) {
     history.pop(); persistConversation();
   } finally { clearTimeout(timer); setBusy(false); input.focus(); }
 }
+
+function clearSelectedImage() {
+  selectedImageData = null; selectedImageFile = null;
+  $("imageInput").value = "";
+  $("imagePreview").hidden = true;
+  $("previewImage").removeAttribute("src");
+  $("imageName").textContent = "";
+}
+$("attachButton").addEventListener("click", () => $("imageInput").click());
+$("imageInput").addEventListener("change", () => {
+  const file = $("imageInput").files?.[0];
+  if (!file) return;
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    clearSelectedImage(); toast("اختر صورة JPG أو PNG أو WEBP فقط."); return;
+  }
+  if (file.size > 4 * 1024 * 1024) {
+    clearSelectedImage(); toast("حجم الصورة أكبر من 4 ميغابايت. اختر صورة أصغر."); return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    selectedImageData = String(reader.result || "");
+    selectedImageFile = file;
+    $("previewImage").src = selectedImageData;
+    $("imageName").textContent = file.name;
+    $("imagePreview").hidden = false;
+  };
+  reader.onerror = () => toast("تعذر قراءة الصورة من الهاتف.");
+  reader.readAsDataURL(file);
+});
+$("removeImage").addEventListener("click", clearSelectedImage);
+
 form.addEventListener("submit", e => { e.preventDefault(); sendMessage(input.value); });
 input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 170) + "px"; });
 input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
