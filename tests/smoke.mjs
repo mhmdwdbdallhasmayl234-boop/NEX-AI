@@ -112,7 +112,7 @@ try {
 const visionOriginalFetch = globalThis.fetch;
 try {
   globalThis.fetch = async (url, options) => {
-    assert.match(String(url), /models\\/gemini-2\\.0-flash:generateContent/);
+    assert.match(String(url), /models\\/gemini-3\\.5-flash:generateContent/);
     const requestBody = JSON.parse(options.body);
     const imagePart = requestBody.contents[0].parts.find(part => part.inlineData);
     assert.equal(imagePart.inlineData.mimeType, "image/png");
