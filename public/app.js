@@ -187,6 +187,32 @@ $("voiceButton").addEventListener("click", () => {
   recognition.start();
 });
 
+
+let deferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  const button = $("installAppButton");
+  if (button) button.hidden = false;
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  const button = $("installAppButton");
+  if (button) button.hidden = true;
+  toast("تم تثبيت NEX AI على جهازك.");
+});
+const installButton = $("installAppButton");
+if (installButton) installButton.addEventListener("click", async () => {
+  if (!deferredInstallPrompt) {
+    toast("من قائمة المتصفح اختر: إضافة إلى الشاشة الرئيسية أو تثبيت التطبيق.");
+    return;
+  }
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  installButton.hidden = true;
+});
+
 loadConversations();
 fetch("/api/health").then(r => r.json()).then(data => {
   if (!data.apiKeyConfigured) toast("واجهة NEX جاهزة، لكن مفتاح Gemini يحتاج إلى ضبط في الخادم.");
