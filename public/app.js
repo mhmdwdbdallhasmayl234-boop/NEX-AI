@@ -176,7 +176,7 @@ loadProfileSettings();
 function loadConversations(){try{const v=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');conversations=Array.isArray(v)?v:[]}catch{conversations=[]}renderConversationList()}
 function persistConversation(){if(!history.length)return;if(!activeConversationId)activeConversationId=(globalThis.crypto?.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2));let item=conversations.find(x=>x.id===activeConversationId);if(!item){item={id:activeConversationId,title:(history.find(x=>x.role==='user')||{}).content?.slice(0,42)||'محادثة جديدة',updatedAt:Date.now(),messages:[]};conversations.unshift(item)}item.messages=history.slice(-100);item.updatedAt=Date.now();conversations.sort((a,b)=>b.updatedAt-a.updatedAt);conversations=conversations.slice(0,50);try{localStorage.setItem(STORAGE_KEY,JSON.stringify(conversations))}catch{toast('مساحة حفظ الهاتف ممتلئة؛ احذف بعض بيانات المتصفح.')}renderConversationList()}
 function renderConversationList(){let box=document.getElementById('conversationHistory');if(!box){box=document.createElement('div');box.id='conversationHistory';box.className='conversation-history';const label=document.querySelector('.side-label');if(label)label.insertAdjacentElement('afterend',box)}if(!box)return;box.replaceChildren();const heading=document.createElement('div');heading.className='side-label';heading.textContent='محادثاتك المحفوظة';box.appendChild(heading);conversations.forEach(item=>{const b=document.createElement('button');b.className='history-item';b.textContent=item.title||'محادثة';b.title=item.title||'محادثة';b.addEventListener('click',()=>openConversation(item.id));box.appendChild(b)});if(!conversations.length){const empty=document.createElement('small');empty.className='history-empty';empty.textContent='ستظهر محادثاتك هنا';box.appendChild(empty)}}
-function openConversation(id){const item=conversations.find(x=>x.id===id);if(!item)return;activeConversationId=id;history=Array.isArray(item.messages)?item.messages.slice():[];messagesEl.replaceChildren();$('welcome').hidden=history.length>0;history.forEach(m=>addMessage(m.role==='assistant'?'assistant':'user',m.content));$('sidebar').classList.remove('open')}
+function openConversation(id){const item=conversations.find(x=>x.id===id);if(!item)return;activeConversationId=id;history=Array.isArray(item.messages)?item.messages.slice():[];messagesEl.replaceChildren();$('welcome').hidden=history.length>0;history.forEach(m=>addMessage(m.role==='assistant'?'assistant':'user',m.content));closeSidebar()}
 function restoreChat() {
   let legacy = [];
   try {
@@ -337,7 +337,23 @@ input.addEventListener("input", () => { input.style.height = "auto"; input.style
 input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
 document.querySelectorAll(".suggestion").forEach(button => button.addEventListener("click", () => sendMessage(button.dataset.prompt)));
 $("newChat").addEventListener("click", () => { history = []; activeConversationId = null; messagesEl.replaceChildren(); $("welcome").hidden = false; $("sidebar").classList.remove("open"); input.focus(); });
-$("menuButton").addEventListener("click", () => $("sidebar").classList.toggle("open"));
+const sidebar = $("sidebar");
+const sidebarBackdrop = $("sidebarBackdrop");
+function closeSidebar() {
+  sidebar.classList.remove("open");
+  if (sidebarBackdrop) sidebarBackdrop.hidden = true;
+}
+function toggleSidebar() {
+  const willOpen = !sidebar.classList.contains("open");
+  sidebar.classList.toggle("open", willOpen);
+  if (sidebarBackdrop) sidebarBackdrop.hidden = !willOpen;
+}
+$("menuButton").addEventListener("click", toggleSidebar);
+$("sidebarClose").addEventListener("click", closeSidebar);
+sidebarBackdrop?.addEventListener("click", closeSidebar);
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") closeSidebar();
+});
 
 $("voiceReplyToggle").addEventListener("click", () => {
   autoSpeakReplies = !autoSpeakReplies;
