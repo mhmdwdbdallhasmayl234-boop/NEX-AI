@@ -56,3 +56,12 @@ body.light-mode .sidebar,body.light-mode .topbar{background:#fff;color:#17233a;b
 body.light-mode .main,body.light-mode .chat-area{color:#17233a}
 body.light-mode .bubble,body.light-mode .composer,body.light-mode .suggestion{background:#fff;color:#17233a;border-color:#d6deec}
 body.light-mode .composer textarea{color:#17233a}
+
+/* Mobile sidebar close controls and backdrop */
+.sidebar-close{display:none;border:1px solid var(--line);background:#18233a;color:#eaf0ff;border-radius:10px;padding:10px 12px;font:inherit;text-align:center;cursor:pointer}
+.sidebar-backdrop{display:none}
+@media(max-width:760px){
+  .sidebar-close{display:block;align-self:flex-start}
+  .sidebar-backdrop:not([hidden]){display:block;position:fixed;inset:0;z-index:4;border:0;background:rgba(0,0,0,.58)}
+  .sidebar{z-index:5}
+}
