@@ -101,26 +101,7 @@
       byId("accountButton")?.addEventListener("click", open);
       byId("closeAccountModal")?.addEventListener("click", close);
       modal?.addEventListener("click", e => { if (e.target === modal) close(); });
-      byId("emailAuthButton")?.addEventListener("click", async () => {
-        const auth = window.firebase?.auth?.();
-        const email = byId("accountEmail")?.value.trim();
-        const password = byId("accountPassword")?.value || "";
-        if (!auth) { alert("خدمة الحسابات لم تُحمّل. تأكد من الإنترنت ثم حدّث التطبيق."); return; }
-        if (!email || password.length < 6) { alert("أدخل بريداً إلكترونياً وكلمة مرور من 6 أحرف على الأقل."); return; }
-        try {
-          const signup = byId("authMode")?.value === "signup";
-          if (signup) await auth.createUserWithEmailAndPassword(email, password);
-          else await auth.signInWithEmailAndPassword(email, password);
-          close();
-          alert(signup ? "تم إنشاء حساب NEX AI." : "تم تسجيل الدخول بنجاح.");
-        } catch (e) { alert("تعذر تسجيل الدخول: " + (e.code || e.message || "خطأ غير معروف")); }
-      });
-      byId("googleAuthButton")?.addEventListener("click", async () => {
-        const auth = window.firebase?.auth?.();
-        if (!auth) { alert("خدمة الحسابات لم تُحمّل. تحقق من الاتصال."); return; }
-        try { await auth.signInWithRedirect(new window.firebase.auth.GoogleAuthProvider()); }
-        catch (e) { alert("تعذر الدخول عبر Google: " + (e.code || e.message)); }
-      });
+
     })();
   </script>
   <script>
