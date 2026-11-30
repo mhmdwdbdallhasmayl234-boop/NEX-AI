@@ -4,6 +4,11 @@ import worker from "../src/index.js";
 const env = {
   GEMINI_API_KEY: "test-key",
   OPENROUTER_API_KEY: "test-openrouter-key",
+  AI: { run: async (model, input) => {
+    assert.equal(model, "@cf/black-forest-labs/flux-1-schnell");
+    assert.equal(input.steps, 4);
+    return { image: "dGVzdC1pbWFnZQ==" };
+  } },
   ASSETS: { fetch: async () => new Response("asset-ok", { status: 200 }) }
 };
 
@@ -12,6 +17,23 @@ assert.equal(health.status, 200, "health endpoint should return 200");
 const healthBody = await health.json();
 assert.equal(healthBody.ok, true);
 assert.equal(healthBody.apiKeyConfigured, true);
+assert.equal(healthBody.imageGenerationConfigured, true);
+
+const generated = await worker.fetch(new Request("https://nex.test/api/image", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ prompt: "A small blue robot on a desk" })
+}), env);
+assert.equal(generated.status, 200, "image generation should return 200");
+const generatedBody = await generated.json();
+assert.equal(generatedBody.image, "dGVzdC1pbWFnZQ==");
+assert.equal(generatedBody.model, "@cf/black-forest-labs/flux-1-schnell");
+
+const emptyImagePrompt = await worker.fetch(new Request("https://nex.test/api/image", {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ prompt: " " })
+}), env);
+assert.equal(emptyImagePrompt.status, 400, "empty image prompts should be rejected");
 
 const missingMessage = await worker.fetch(new Request("https://nex.test/api/chat", {
   method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: " " })
@@ -145,4 +167,4 @@ const rejectedImage = await worker.fetch(new Request("https://nex.test/api/chat"
 }), env);
 assert.equal(rejectedImage.status, 400, "unsupported image MIME types should be rejected");
 
-console.log("NEX smoke tests passed: health, validation, assets, chat, web search fallback.");
+console.log("NEX smoke tests passed: health, image generation, validation, assets, chat, web search fallback.");
