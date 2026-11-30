@@ -22,3 +22,19 @@
 .install-app-button{border:1px solid #5264ad;background:#202d52;color:#fff;border-radius:9px;padding:7px 10px;font:inherit;font-size:11px;cursor:pointer;margin-left:9px}
 .install-app-button[hidden]{display:none}
 @media(max-width:480px){.install-app-button{font-size:10px;padding:6px 8px;margin-left:5px}}
+
+/* NEX account sign-in */
+.account-button{border:1px solid #5264ad;background:#202d52;color:#fff;border-radius:9px;padding:7px 10px;font:inherit;font-size:11px;cursor:pointer;margin-left:8px;max-width:155px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-modal{position:fixed;inset:0;z-index:20;background:#050914d9;display:grid;place-items:center;padding:18px}
+.account-modal[hidden]{display:none}
+.account-card{position:relative;width:min(420px,100%);padding:26px;background:#111a2c;border:1px solid #344866;border-radius:20px;box-shadow:0 25px 90px #0009;text-align:center;color:#eaf0ff}
+.account-close{position:absolute;top:12px;left:12px;border:0;background:#26344f;color:#fff;border-radius:8px;padding:7px 10px;cursor:pointer}
+.account-mark{width:48px;height:48px;border-radius:15px;font-size:27px;margin:0 auto 12px}
+.account-card h2{margin:8px 0;font-size:22px}
+.account-card p{font-size:12px;line-height:1.7;color:#9eacc6}
+.account-card input,.account-card select{display:block;width:100%;margin:10px 0;padding:12px;border:1px solid #344866;border-radius:10px;background:#0c1424;color:#fff;font:inherit;font-size:13px;box-sizing:border-box}
+.google-auth,.email-auth,.logout-button{width:100%;border:0;border-radius:10px;padding:12px;margin-top:8px;font:inherit;font-size:13px;cursor:pointer}
+.google-auth{background:#fff;color:#202a3b}.email-auth{background:linear-gradient(120deg,#7787f3,#4d66cf);color:#fff}.logout-button{background:#482c3b;color:#ffdce5}.logout-button[hidden]{display:none}
+.account-divider{margin:16px 0;color:#8d9bb4;font-size:11px}
+.account-card small{display:block;margin-top:15px;color:#8190aa;font-size:10px}
+@media(max-width:480px){.account-button{font-size:10px;padding:6px 7px;max-width:112px}}
