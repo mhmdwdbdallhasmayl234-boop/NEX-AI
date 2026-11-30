@@ -129,11 +129,51 @@ async function searchDuckDuckGo(query) {
 
 async function answerWithSearchFallback(env, message, history) {
   const results = await searchDuckDuckGo(message);
-  const answer = "تعذر تشغيل نموذج الذكاء الاصطناعي للبحث حالياً، لكن عثرت على نتائج ويب فعلية.\n\n" +
-    results.map((r, i) => (i + 1) + ". " + (r.title || "نتيجة بحث") + "\n" +
-      (r.snippet || "لم يتوفر وصف مختصر لهذه النتيجة.") + "\nالرابط: " + r.url).join("\n\n") +
-    "\n\nهذه مقتطفات من نتائج البحث وليست ملخصاً تحقق منه نموذج ذكاء اصطناعي. افتح الروابط للتأكد من التفاصيل.";
-  return { ok: true, answer, citations: results.map(r => ({ title: r.title || r.url, url: r.url })) };
+  const citations = results.map(r => ({ title: r.title || r.url, url: r.url }));
+
+  // Even when grounded Google Search is unavailable, use the working chat model
+  // to synthesize the independently retrieved snippets. Keep the raw-results
+  // response as a safe fallback if this second model call also fails.
+  try {
+    const searchContext = results.map((r, i) =>
+      (i + 1) + ". العنوان: " + (r.title || "نتيجة بحث") +
+      "\nالمقتطف: " + (r.snippet || "لا يوجد مقتطف متاح.") +
+      "\nالرابط: " + r.url
+    ).join("\n\n");
+    const transcript = history
+      .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
+      .slice(-6)
+      .map(item => (item.role === "assistant" ? "NEX AI" : "المستخدم") + ": " + item.content.slice(0, 1200))
+      .join("\n\n");
+    const input = "سؤال المستخدم: " + message +
+      (transcript ? "\n\nسياق المحادثة:\n" + transcript : "") +
+      "\n\nنتائج البحث المسترجعة:\n" + searchContext +
+      "\n\nاكتب إجابة عربية مفيدة ومباشرة اعتماداً حصراً على المعلومات الظاهرة في هذه النتائج. لخّص ما تدعمه المقتطفات، واذكر بوضوح إذا كانت التفاصيل غير كافية أو متعارضة. لا تخترع وقائع أو تواريخ أو أرقاماً، ولا تدّعِ أنك فتحت الصفحات. لا تنشئ روابط جديدة؛ ستُعرض المصادر الأصلية للمستخدم بصورة منفصلة.";
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        model: FAST_MODEL,
+        input,
+        system_instruction: SYSTEM_INSTRUCTION,
+        store: false
+      }),
+      signal: AbortSignal.timeout(25000)
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload?.error?.message || ("Gemini summary HTTP " + response.status));
+    const answer = extractOutput(payload);
+    if (!answer) throw new Error("Gemini returned an empty search summary.");
+    return { ok: true, answer, citations, model: payload?.model || FAST_MODEL, provider: "gemini-search-summary" };
+  } catch (summaryError) {
+    console.warn("NEX search summary unavailable; returning raw results", summaryError?.message || "SummaryError");
+  }
+
+  const answer = "تعذر تشغيل نموذج الذكاء الاصطناعي لتلخيص البحث حالياً، لكن عثرت على نتائج ويب فعلية.\\n\\n" +
+    results.map((r, i) => (i + 1) + ". " + (r.title || "نتيجة بحث") + "\\n" +
+      (r.snippet || "لم يتوفر وصف مختصر لهذه النتيجة.") + "\\nالرابط: " + r.url).join("\\n\\n") +
+    "\\n\\nهذه مقتطفات من نتائج البحث وليست ملخصاً تحقق منه نموذج ذكاء اصطناعي. افتح الروابط للتأكد من التفاصيل.";
+  return { ok: true, answer, citations, model: "web-search-only", provider: "duckduckgo" };
 }
 
 
