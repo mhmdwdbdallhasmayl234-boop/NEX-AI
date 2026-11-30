@@ -13,6 +13,7 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
+      <button type="button" class="sidebar-close" id="sidebarClose" aria-label="إغلاق القائمة">✕ إغلاق</button>
       <div class="brand"><div class="brand-mark">N</div><div><strong>NEX AI</strong><small>فكّر بلا حدود</small></div></div>
       <button class="new-chat" id="newChat">＋ محادثة جديدة</button>
       <div class="side-label">مساحة العمل</div>
@@ -70,6 +71,7 @@
       </section>
     </main>
   </div>
+  <button type="button" id="sidebarBackdrop" class="sidebar-backdrop" aria-label="إغلاق القائمة" hidden></button>
   <section class="account-modal" id="accountModal" hidden>
     <div class="account-card" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
       <button type="button" id="closeAccountModal" class="account-close" aria-label="إغلاق">✕</button>
