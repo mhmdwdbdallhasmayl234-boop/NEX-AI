@@ -124,3 +124,72 @@ html,body{width:100%;min-height:100%;margin:0}
   .composer-tools{flex-wrap:wrap}
   .voice-reply-toggle{margin-right:auto}
 }
+
+
+/* Light theme readability fix: keep every chat message readable */
+body.light-mode{
+  color-scheme:light;
+  --bg:#eef2fa;
+  --panel:#ffffff;
+  --panel2:#f5f7fc;
+  --line:#d6deec;
+  --text:#17233a;
+  --muted:#52627b;
+  background:#eef2fa;
+  color:#17233a;
+}
+body.light-mode .messages,
+body.light-mode .message,
+body.light-mode .message .bubble,
+body.light-mode .message.user .bubble{
+  color:#17233a!important;
+}
+body.light-mode .message .bubble,
+body.light-mode .message.user .bubble{
+  background:#ffffff!important;
+  border-color:#d6deec!important;
+}
+body.light-mode .message.user .bubble{
+  background:#e7eefb!important;
+  border-color:#c8d5ed!important;
+}
+body.light-mode .message .bubble .citations{
+  border-color:#d6deec;
+}
+body.light-mode .message .bubble .citations a{
+  color:#2456a6!important;
+}
+body.light-mode .message .bubble.typing{
+  color:#52627b!important;
+}
+body.light-mode .avatar{
+  background:#dce6fb;
+  color:#263b69;
+}
+body.light-mode .message.user .avatar{
+  background:#d5eee9;
+  color:#17594f;
+}
+body.light-mode .composer-wrap{
+  background:linear-gradient(180deg,transparent 0,#eef2faf2 12%,#eef2fa 100%);
+}
+body.light-mode .composer{
+  background:#ffffff!important;
+  border-color:#cbd6e8;
+}
+body.light-mode .composer textarea{
+  color:#17233a!important;
+}
+body.light-mode .composer textarea::placeholder,
+body.light-mode .hint,
+body.light-mode .disclaimer,
+body.light-mode .search-toggle,
+body.light-mode .search-toggle small{
+  color:#52627b;
+}
+body.light-mode .voice-reply-toggle,
+body.light-mode .speak-reply{
+  background:#e7eefb;
+  color:#263b69;
+  border-color:#c4d1e8;
+}
