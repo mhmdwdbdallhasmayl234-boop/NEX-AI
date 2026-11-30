@@ -111,7 +111,7 @@ try {
   const fallbackBody = await searchedFallback.json();
   assert.equal(fallbackBody.provider, "duckduckgo");
   assert.match(fallbackBody.answer, /نتيجة البحث الاحتياطي/);
-  assert.equal(calls, 3);
+  assert.equal(calls, 4);
 } finally {
   globalThis.fetch = fallbackSearchOriginalFetch;
 }
