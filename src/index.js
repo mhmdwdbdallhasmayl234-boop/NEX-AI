@@ -1,6 +1,6 @@
 const MODEL = "gemini-3.8-flash";
-const FAST_MODEL = "gemini-3.1-flash-lite";
-const FALLBACK_MODEL = "gemini-3.5-flash-lite";
+const FAST_MODEL = "gemini-3.5-flash-lite";
+const FALLBACK_MODEL = "gemini-3.1-flash-lite";
 const SYSTEM_INSTRUCTION = `أنت NEX AI، مساعد ذكي عربي موثوق. أجب بلغة المستخدم، وافهم اللهجة السودانية واستخدمها بلطف عندما تناسب السياق.
 كن دقيقاً وواضحاً ومنظماً. لا تخترع معلومات أو مصادر أو روابط. إذا لم تكن متأكداً فقل ذلك بوضوح.
 عند الأسئلة التي تتطلب معلومات حديثة، استخدم أداة بحث Google إذا كانت متاحة، وميّز بين الحقائق والاستنتاجات.
@@ -203,6 +203,27 @@ export default {
       if (message.length > 12000) return json({ error: "الرسالة طويلة جداً. اختصرها قليلاً." }, 413, cors);
 
       const history = Array.isArray(body?.history) ? body.history.slice(-10) : [];
+
+      // Search requests use the independent web-search provider directly.
+      // This avoids waiting for a model/tool call that may return without search results.
+      if (body?.webSearch === true) {
+        try {
+          const searchResult = await answerWithSearchFallback(env, message, history);
+          return json({
+            answer: searchResult.answer,
+            citations: searchResult.citations,
+            model: "duckduckgo-search",
+            provider: "duckduckgo"
+          }, 200, cors);
+        } catch (searchError) {
+          console.error("NEX direct web search failed", searchError?.message || searchError?.name || "SearchError");
+          return json({
+            error: "تعذر الوصول إلى محرك البحث الخارجي حالياً: " + (searchError?.message || "لم تصل نتائج."),
+            stage: "direct-web-search"
+          }, 502, cors);
+        }
+      }
+
       const transcript = history
         .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
         .map(item => (item.role === "assistant" ? "NEX AI" : "المستخدم") + ": " + item.content.slice(0, 3000))
