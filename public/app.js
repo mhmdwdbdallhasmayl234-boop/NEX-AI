@@ -331,9 +331,103 @@ function setBusy(value) {
   busy = value; $("sendButton").disabled = value;
   $("sendButton").querySelector("span").textContent = value ? "يرد..." : "إرسال";
 }
+let imageGenerationMode = false;
+const DAILY_IMAGE_LIMIT = 3;
+function imageUsageKey() {
+  return "nex_image_usage_" + new Date().toISOString().slice(0, 10);
+}
+function getDailyImageCount() {
+  try { return Number(localStorage.getItem(imageUsageKey()) || 0) || 0; }
+  catch { return 0; }
+}
+function setImageGenerationMode(enabled) {
+  imageGenerationMode = !!enabled;
+  const button = $("imageModeButton");
+  if (!button) return;
+  button.classList.toggle("active", imageGenerationMode);
+  button.setAttribute("aria-pressed", String(imageGenerationMode));
+  button.textContent = imageGenerationMode ? "✕ إلغاء الصور" : "🎨 إنشاء صورة";
+  input.placeholder = imageGenerationMode
+    ? "صف الصورة التي تريد من NEX إنشاءها..."
+    : "اكتب رسالتك إلى NEX AI...";
+  if (imageGenerationMode) $("webSearch").checked = false;
+}
+async function sendImageGeneration(prompt) {
+  prompt = String(prompt || "").trim();
+  if (!prompt) { toast("اكتب وصف الصورة أولاً."); input.focus(); return; }
+  if (prompt.length > 900) { toast("اختصر وصف الصورة إلى 900 حرف."); return; }
+  const used = getDailyImageCount();
+  if (used >= DAILY_IMAGE_LIMIT) {
+    toast("استخدمت الصور المجانية الثلاث لهذا اليوم. تتجدد الحصة يومياً.");
+    return;
+  }
+  addMessage("user", "🎨 إنشاء صورة: " + prompt);
+  history.push({ role: "user", content: "🎨 إنشاء صورة: " + prompt });
+  persistConversation();
+  input.value = ""; input.style.height = "auto"; setBusy(true);
+  const pending = addMessage("assistant", "NEX ينشئ صورتك الآن... قد يستغرق ذلك بعض الوقت.");
+  pending.querySelector(".bubble").classList.add("typing");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 90000);
+  try {
+    const response = await fetch("/api/image", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ prompt }),
+      signal: controller.signal,
+      cache: "no-store"
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "تعذر إنشاء الصورة.");
+    if (typeof data.image !== "string" || !data.image) throw new Error("وصل رد دون صورة.");
+    const bubble = pending.querySelector(".bubble");
+    bubble.textContent = "تم إنشاء الصورة بنجاح ✨";
+    bubble.classList.remove("typing");
+    const image = document.createElement("img");
+    image.className = "generated-image";
+    image.alt = "صورة أنشأها NEX AI";
+    image.loading = "lazy";
+    image.src = "data:" + (data.mimeType || "image/jpeg") + ";base64," + data.image;
+    bubble.appendChild(image);
+    const download = document.createElement("a");
+    download.className = "generated-image-download";
+    download.href = image.src;
+    download.download = "NEX-AI-image-" + Date.now() + ".jpg";
+    download.textContent = "⬇ حفظ الصورة";
+    bubble.appendChild(download);
+    localStorage.setItem(imageUsageKey(), String(used + 1));
+    const remaining = DAILY_IMAGE_LIMIT - used - 1;
+    const note = document.createElement("small");
+    note.className = "image-quota-note";
+    note.textContent = "المتبقي اليوم على هذا الجهاز: " + remaining + " من " + DAILY_IMAGE_LIMIT;
+    bubble.appendChild(note);
+    history.push({ role: "assistant", content: "تم إنشاء صورة بنجاح. الوصف: " + prompt });
+    persistConversation();
+    toast("تم إنشاء الصورة. المتبقي اليوم: " + remaining);
+  } catch (error) {
+    const message = error.name === "AbortError"
+      ? "استغرق إنشاء الصورة وقتاً طويلاً. حاول مرة أخرى."
+      : (error.message || "تعذر إنشاء الصورة.");
+    const bubble = pending.querySelector(".bubble");
+    bubble.textContent = "تعذر إنشاء الصورة: " + message;
+    bubble.classList.remove("typing");
+    bubble.style.borderColor = "#a85b68";
+    toast(message);
+    history.pop(); persistConversation();
+  } finally {
+    clearTimeout(timer);
+    setBusy(false);
+    input.focus();
+  }
+}
+
 async function sendMessage(text) {
   text = String(text || "").trim();
   const imageForRequest = selectedImageData;
+  if (imageGenerationMode && !imageForRequest) {
+    if (busy) return;
+    return sendImageGeneration(text);
+  }
   if ((!text && !imageForRequest) || busy) return;
   const visibleUserText = text || "📷 صورة مرفقة — يرجى تحليلها.";
   addMessage("user", visibleUserText);
@@ -391,6 +485,7 @@ function clearSelectedImage() {
   $("previewImage").removeAttribute("src");
   $("imageName").textContent = "";
 }
+$("imageModeButton").addEventListener("click", () => setImageGenerationMode(!imageGenerationMode));
 $("attachButton").addEventListener("click", () => $("imageInput").click());
 $("imageInput").addEventListener("change", () => {
   const file = $("imageInput").files?.[0];
