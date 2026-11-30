@@ -25,7 +25,7 @@
       <header class="topbar">
         <button class="icon-button menu-button" id="menuButton" aria-label="القائمة">☰</button>
         <div class="top-title"><strong>NEX AI</strong><span>مساعدك الذكي</span></div>
-        <div class="top-actions"><button type="button" id="installAppButton" class="install-app-button" hidden>⬇ تثبيت التطبيق</button><span class="online-pill"><i></i> جاهز</span></div>
+        <div class="top-actions"><button type="button" id="accountButton" class="account-button">👤 تسجيل الدخول</button><button type="button" id="installAppButton" class="install-app-button" hidden>⬇ تثبيت التطبيق</button><span class="online-pill"><i></i> جاهز</span></div>
       </header>
 
       <section class="chat-area" id="chatArea">
@@ -70,7 +70,25 @@
       </section>
     </main>
   </div>
+  <section class="account-modal" id="accountModal" hidden>
+    <div class="account-card" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+      <button type="button" id="closeAccountModal" class="account-close" aria-label="إغلاق">✕</button>
+      <div class="welcome-symbol account-mark">N</div>
+      <h2 id="accountTitle">حساب NEX AI</h2>
+      <p id="accountStatus">سجّل الدخول لحفظ هويتك والوصول إلى حسابك.</p>
+      <button type="button" id="googleAuthButton" class="google-auth">متابعة باستخدام Google</button>
+      <div class="account-divider">أو بالبريد الإلكتروني</div>
+      <select id="authMode" aria-label="نوع العملية"><option value="signup">إنشاء حساب جديد</option><option value="login">تسجيل الدخول</option></select>
+      <input id="accountEmail" type="email" autocomplete="email" placeholder="البريد الإلكتروني">
+      <input id="accountPassword" type="password" autocomplete="current-password" minlength="6" placeholder="كلمة المرور (6 أحرف على الأقل)">
+      <button type="button" id="emailAuthButton" class="email-auth">إنشاء حساب</button>
+      <button type="button" id="logoutButton" class="logout-button" hidden>تسجيل الخروج</button>
+      <small>حسابك يُدار بأمان عبر Firebase Authentication.</small>
+    </div>
+  </section>
   <div class="toast" id="toast" role="status"></div>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="/app.js" defer></script>
   <script>
     if ("serviceWorker" in navigator) {
