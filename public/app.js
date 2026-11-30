@@ -340,10 +340,11 @@ $("newChat").addEventListener("click", () => { history = []; activeConversationI
 const sidebar = $("sidebar");
 const sidebarBackdrop = $("sidebarBackdrop");
 function closeSidebar() {
-  sidebar.classList.remove("open");
+  if (sidebar) sidebar.classList.remove("open");
   if (sidebarBackdrop) sidebarBackdrop.hidden = true;
 }
 function toggleSidebar() {
+  if (!sidebar) return;
   const willOpen = !sidebar.classList.contains("open");
   sidebar.classList.toggle("open", willOpen);
   if (sidebarBackdrop) sidebarBackdrop.hidden = !willOpen;
