@@ -145,6 +145,7 @@ $("saveProfileButton").addEventListener("click", async () => {
   finally { $("saveProfileButton").disabled = false; }
 });
 
+let autoSpeakReplies = false;
 function loadProfileSettings() {
   let prefs = {};
   try { prefs = JSON.parse(localStorage.getItem("nex_profile_settings") || "{}"); } catch {}
@@ -193,7 +194,6 @@ function restoreChat() {
   try { localStorage.removeItem("nex_ai_chat_v1"); } catch {}
 }
 
-let autoSpeakReplies = false;
 function speakReply(text) {
   if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
     toast("ميزة الصوت غير مدعومة في هذا المتصفح.");
