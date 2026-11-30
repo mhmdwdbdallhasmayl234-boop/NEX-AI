@@ -20,12 +20,28 @@ const firebaseConfig = {
 };
 let nexAuth = null;
 let nexUser = null;
-function initNexAuth() {
-  if (!window.firebase?.initializeApp || !window.firebase?.auth) {
-    toast("تعذر تحميل خدمة الحسابات. تحقق من اتصال الإنترنت ثم حدّث الصفحة.");
-    return;
-  }
+function loadFirebaseScript(src) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = src;
+    script.async = true;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("تعذر تحميل مكتبة Firebase: " + src));
+    document.head.appendChild(script);
+  });
+}
+async function initNexAuth() {
   try {
+    // Retry SDK loading if the browser/PWA failed to load the CDN scripts.
+    if (!window.firebase?.initializeApp) {
+      await loadFirebaseScript("https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js");
+    }
+    if (!window.firebase?.auth) {
+      await loadFirebaseScript("https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js");
+    }
+    if (!window.firebase?.initializeApp || !window.firebase?.auth) {
+      throw new Error("لم يتم تحميل Firebase App/Auth SDK من Google CDN.");
+    }
     if (!window.firebase.apps.length) window.firebase.initializeApp(firebaseConfig);
     nexAuth = window.firebase.auth();
     nexAuth.getRedirectResult().catch(handleAuthError);
@@ -51,7 +67,8 @@ function initNexAuth() {
     });
   } catch (error) {
     console.error("NEX Firebase init:", error);
-    toast("تعذر تهيئة خدمة الحسابات. راجع إعدادات Firebase.");
+    nexAuth = null;
+    toast("تعذر تجهيز الحسابات: " + (error?.message || "تحقق من اتصال الإنترنت ثم أعد تحميل التطبيق."));
   }
 }
 function handleAuthError(error) {
