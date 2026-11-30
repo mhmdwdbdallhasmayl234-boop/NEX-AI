@@ -265,8 +265,43 @@ export default {
         ok: true, app: "NEX AI", model: MODEL, api: "interactions",
         apiKeyConfigured: Boolean(env.GEMINI_API_KEY),
         openRouterConfigured: Boolean(env.OPENROUTER_API_KEY),
-        chatRoute: "ready", version: "multi-provider-2026-11-28"
+        chatRoute: "ready", imageGenerationConfigured: Boolean(env.AI && typeof env.AI.run === "function"),
+        version: "image-generation-2026-11-30"
       }, 200, cors);
+    }
+
+    if (url.pathname === "/api/image" && request.method === "POST") {
+      if (!env.AI || typeof env.AI.run !== "function") {
+        return json({ error: "محرك الصور غير مربوط بعد. أضف AI binding في إعدادات Cloudflare." }, 503, cors);
+      }
+      let body;
+      try { body = await request.json(); } catch {
+        return json({ error: "صيغة الطلب غير صحيحة." }, 400, cors);
+      }
+      const prompt = String(body?.prompt || "").trim();
+      if (!prompt) return json({ error: "اكتب وصف الصورة أولاً." }, 400, cors);
+      if (prompt.length > 900) return json({ error: "وصف الصورة طويل جداً. الحد الأقصى 900 حرف." }, 413, cors);
+      try {
+        const result = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
+          prompt,
+          steps: 4,
+          seed: Math.floor(Math.random() * 2147483647)
+        });
+        if (!result?.image || typeof result.image !== "string") {
+          console.error("NEX image model returned no image");
+          return json({ error: "لم يُرجع محرك الصور صورة. حاول بوصف آخر." }, 502, cors);
+        }
+        return json({
+          image: result.image,
+          mimeType: "image/jpeg",
+          model: "@cf/black-forest-labs/flux-1-schnell"
+        }, 200, cors);
+      } catch (error) {
+        console.error("NEX image generation failed", error?.name || "AIError");
+        return json({
+          error: "تعذر إنشاء الصورة حالياً. قد تكون الحصة المجانية اليومية انتهت أو الخدمة مشغولة. حاول لاحقاً."
+        }, 502, cors);
+      }
     }
 
     if (url.pathname === "/api/chat" && request.method === "POST") {
