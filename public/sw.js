@@ -1,4 +1,4 @@
-const CACHE_NAME = "nex-shell-v6";
+const CACHE_NAME = "nex-shell-v7";
 const APP_SHELL = ["/", "/index.html", "/style.css", "/app.js", "/manifest.webmanifest", "/icons/nex-icon.svg"];
 
 self.addEventListener("install", event => {
