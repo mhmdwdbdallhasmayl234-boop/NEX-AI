@@ -64,38 +64,64 @@ function cleanSearchText(value) {
 }
 
 async function searchDuckDuckGo(query) {
-  const endpoints = [
-    "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query),
-    "https://lite.duckduckgo.com/lite/?q=" + encodeURIComponent(query)
-  ];
-  let lastError = "لم يستجب محرك البحث.";
-  for (const endpoint of endpoints) {
-    try {
-      const response = await fetch(endpoint, {
-        headers: { "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36", "accept": "text/html,application/xhtml+xml" },
-        signal: AbortSignal.timeout(15000)
-      });
-      if (!response.ok) { lastError = "محرك البحث أعاد رمز HTTP " + response.status; continue; }
-      const html = await response.text();
+  const q = encodeURIComponent(query);
+  const engines = [
+    { name: "Bing", url: "https://www.bing.com/search?q=" + q, parse(html) {
+      const blocks = html.match(/<li class="b_algo"[\s\S]*?<\/li>/gi) || [];
+      return blocks.map(block => {
+        const a = block.match(/<h2[^>]*>[\s\S]*?<a[^>]+href=["'](https?:\/\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+        const p = block.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+        return a ? { title: cleanSearchText(a[2]), url: a[1], snippet: cleanSearchText(p?.[1] || "") } : null;
+      }).filter(Boolean);
+    }},
+    { name: "DuckDuckGo HTML", url: "https://html.duckduckgo.com/html/?q=" + q, parse(html) {
       const anchors = html.match(/<a\b[^>]*class=["'][^"']*result__a[^"']*["'][^>]*>[\s\S]*?<\/a>/gi) || [];
-      const results = [];
-      for (const anchor of anchors) {
+      return anchors.map(anchor => {
         const href = anchor.match(/href=["']([^"']+)["']/i)?.[1];
-        if (!href) continue;
+        if (!href) return null;
         let link = href.replace(/&amp;/g, "&");
         try { const parsed = new URL(link, "https://duckduckgo.com"); link = parsed.searchParams.get("uddg") || link; } catch {}
-        if (!/^https?:\/\//i.test(link)) continue;
         const title = cleanSearchText(anchor.replace(/^.*?>/s, "").replace(/<\/a>.*$/s, ""));
         const pos = html.indexOf(anchor);
         const tail = pos >= 0 ? html.slice(pos + anchor.length, pos + anchor.length + 1800) : "";
         const snippet = cleanSearchText(tail.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/i)?.[1] || "");
-        if (!results.some(item => item.url === link)) results.push({ title, url: link, snippet });
-        if (results.length >= 6) break;
+        return /^https?:\/\//i.test(link) ? { title, url: link, snippet } : null;
+      }).filter(Boolean);
+    }},
+    { name: "DuckDuckGo Lite", url: "https://lite.duckduckgo.com/lite/?q=" + q, parse(html) {
+      const rows = html.match(/<tr[^>]*>[\s\S]*?<\/tr>/gi) || [];
+      return rows.map(row => {
+        const a = row.match(/<a[^>]+href=["'](https?:\/\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+        if (!a) return null;
+        const title = cleanSearchText(a[2]);
+        const snippet = cleanSearchText(row.match(/class=["'][^"']*(?:result-snippet|result__snippet)[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/i)?.[1] || "");
+        return title ? { title, url: a[1], snippet } : null;
+      }).filter(Boolean);
+    }}
+  ];
+  let lastError = "لم تُرجع محركات البحث نتائج.";
+  for (const engine of engines) {
+    try {
+      const response = await fetch(engine.url, {
+        headers: {
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "accept-language": "ar,en-US;q=0.9,en;q=0.8"
+        },
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!response.ok) { lastError = engine.name + " HTTP " + response.status; continue; }
+      const html = await response.text();
+      if (/captcha|unusual traffic|anomaly|automated queries/i.test(html)) {
+        lastError = engine.name + " طلب تحققاً آلياً.";
+        continue;
       }
+      const found = engine.parse(html);
+      const results = [...new Map(found.filter(x => x?.url && x.title).map(x => [x.url, x])).values()].slice(0, 6);
       if (results.length) return results;
-      lastError = /anomaly|captcha/i.test(html) ? "محرك البحث طلب تحققاً آلياً ولم يعرض النتائج." : "استجاب محرك البحث، لكنه لم يعرض نتائج قابلة للاستخراج.";
+      lastError = engine.name + " استجاب دون نتائج قابلة للاستخراج.";
     } catch (error) {
-      lastError = error?.name === "TimeoutError" ? "انتهت مهلة الاتصال بمحرك البحث." : "تعذر الاتصال بمحرك البحث (" + (error?.name || "NetworkError") + ").";
+      lastError = engine.name + (error?.name === "TimeoutError" ? " انتهت مهلة الاتصال." : " تعذر الاتصال.");
     }
   }
   throw new Error(lastError);
