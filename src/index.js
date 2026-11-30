@@ -297,7 +297,7 @@ export default {
           model: "@cf/black-forest-labs/flux-1-schnell"
         }, 200, cors);
       } catch (error) {
-        console.error("NEX image generation failed", error?.name || "AIError");
+        console.error("NEX image generation failed", error?.name || "AIError", String(error?.message || "No error message").slice(0, 500));
         return json({
           error: "تعذر إنشاء الصورة حالياً. قد تكون الحصة المجانية اليومية انتهت أو الخدمة مشغولة. حاول لاحقاً."
         }, 502, cors);
