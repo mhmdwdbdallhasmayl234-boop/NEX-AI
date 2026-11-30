@@ -7,6 +7,92 @@ let conversations = [];
 let activeConversationId = null;
 let selectedImageData = null;
 let selectedImageFile = null;
+
+/* Firebase Authentication — NEX AI */
+const firebaseConfig = {
+  apiKey: "AIzaSyDMcFJkHOltgoz4zMuQOclL0v5CBOYdfLY",
+  authDomain: "nex-ai-71cbe.firebaseapp.com",
+  projectId: "nex-ai-71cbe",
+  storageBucket: "nex-ai-71cbe.firebasestorage.app",
+  messagingSenderId: "168958545230",
+  appId: "1:168958545230:web:f0502d082aaf3c6f60e21f",
+  measurementId: "G-MVLG36J1GV"
+};
+let nexAuth = null;
+let nexUser = null;
+function initNexAuth() {
+  if (!window.firebase?.initializeApp || !window.firebase?.auth) {
+    toast("تعذر تحميل خدمة الحسابات. تحقق من اتصال الإنترنت ثم حدّث الصفحة.");
+    return;
+  }
+  try {
+    if (!window.firebase.apps.length) window.firebase.initializeApp(firebaseConfig);
+    nexAuth = window.firebase.auth();
+    nexAuth.getRedirectResult().catch(handleAuthError);
+    nexAuth.onAuthStateChanged(user => {
+      nexUser = user || null;
+      const label = $("accountButton");
+      if (label) label.textContent = user ? ("👤 " + (user.displayName || user.email || "حسابي")) : "👤 تسجيل الدخول";
+      const logout = $("logoutButton");
+      if (logout) logout.hidden = !user;
+      const status = $("accountStatus");
+      if (status) status.textContent = user ? ("تم تسجيل الدخول: " + (user.email || user.displayName || "حسابك")) : "سجّل الدخول لحفظ هويتك والوصول إلى حسابك.";
+    });
+  } catch (error) {
+    console.error("NEX Firebase init:", error);
+    toast("تعذر تهيئة خدمة الحسابات. راجع إعدادات Firebase.");
+  }
+}
+function handleAuthError(error) {
+  const messages = {
+    "auth/invalid-email":"صيغة البريد الإلكتروني غير صحيحة.",
+    "auth/user-disabled":"هذا الحساب موقوف.",
+    "auth/user-not-found":"لا يوجد حساب بهذا البريد.",
+    "auth/wrong-password":"كلمة المرور غير صحيحة.",
+    "auth/invalid-credential":"بيانات الدخول غير صحيحة.",
+    "auth/email-already-in-use":"هذا البريد مسجل مسبقاً. سجّل الدخول بدلاً من إنشاء حساب.",
+    "auth/weak-password":"كلمة المرور ضعيفة؛ استخدم 6 أحرف على الأقل.",
+    "auth/popup-blocked":"المتصفح منع نافذة Google. جرّب تسجيل الدخول بالبريد.",
+    "auth/unauthorized-domain":"عنوان التطبيق غير مضاف إلى النطاقات المسموح بها في Firebase."
+  };
+  toast(messages[error?.code] || ("تعذر إكمال العملية: " + (error?.message || "خطأ غير معروف")));
+}
+function openAccountModal() { $("accountModal").hidden = false; }
+function closeAccountModal() { $("accountModal").hidden = true; }
+$("accountButton").addEventListener("click", openAccountModal);
+$("closeAccountModal").addEventListener("click", closeAccountModal);
+$("accountModal").addEventListener("click", e => { if (e.target === $("accountModal")) closeAccountModal(); });
+$("emailAuthButton").addEventListener("click", async () => {
+  if (!nexAuth) return toast("خدمة الحسابات لم تجهز بعد.");
+  const email = $("accountEmail").value.trim();
+  const password = $("accountPassword").value;
+  if (!email || !password) return toast("أدخل البريد الإلكتروني وكلمة المرور.");
+  if (password.length < 6) return toast("كلمة المرور يجب أن تكون 6 أحرف على الأقل.");
+  const mode = $("authMode").value;
+  try {
+    $("emailAuthButton").disabled = true;
+    if (mode === "signup") await nexAuth.createUserWithEmailAndPassword(email, password);
+    else await nexAuth.signInWithEmailAndPassword(email, password);
+    closeAccountModal();
+    toast(mode === "signup" ? "تم إنشاء حساب NEX AI بنجاح." : "مرحباً بعودتك إلى NEX AI.");
+  } catch (error) { handleAuthError(error); }
+  finally { $("emailAuthButton").disabled = false; }
+});
+$("authMode").addEventListener("change", () => {
+  $("emailAuthButton").textContent = $("authMode").value === "signup" ? "إنشاء حساب" : "تسجيل الدخول";
+});
+$("googleAuthButton").addEventListener("click", async () => {
+  if (!nexAuth) return toast("خدمة الحسابات لم تجهز بعد.");
+  try {
+    const provider = new window.firebase.auth.GoogleAuthProvider();
+    await nexAuth.signInWithRedirect(provider);
+  } catch (error) { handleAuthError(error); }
+});
+$("logoutButton").addEventListener("click", async () => {
+  try { await nexAuth.signOut(); closeAccountModal(); toast("تم تسجيل الخروج."); }
+  catch (error) { handleAuthError(error); }
+});
+
 function loadConversations(){try{const v=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');conversations=Array.isArray(v)?v:[]}catch{conversations=[]}renderConversationList()}
 function persistConversation(){if(!history.length)return;if(!activeConversationId)activeConversationId=(globalThis.crypto?.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2));let item=conversations.find(x=>x.id===activeConversationId);if(!item){item={id:activeConversationId,title:(history.find(x=>x.role==='user')||{}).content?.slice(0,42)||'محادثة جديدة',updatedAt:Date.now(),messages:[]};conversations.unshift(item)}item.messages=history.slice(-100);item.updatedAt=Date.now();conversations.sort((a,b)=>b.updatedAt-a.updatedAt);conversations=conversations.slice(0,50);try{localStorage.setItem(STORAGE_KEY,JSON.stringify(conversations))}catch{toast('مساحة حفظ الهاتف ممتلئة؛ احذف بعض بيانات المتصفح.')}renderConversationList()}
 function renderConversationList(){let box=document.getElementById('conversationHistory');if(!box){box=document.createElement('div');box.id='conversationHistory';box.className='conversation-history';const label=document.querySelector('.side-label');if(label)label.insertAdjacentElement('afterend',box)}if(!box)return;box.replaceChildren();const heading=document.createElement('div');heading.className='side-label';heading.textContent='محادثاتك المحفوظة';box.appendChild(heading);conversations.forEach(item=>{const b=document.createElement('button');b.className='history-item';b.textContent=item.title||'محادثة';b.title=item.title||'محادثة';b.addEventListener('click',()=>openConversation(item.id));box.appendChild(b)});if(!conversations.length){const empty=document.createElement('small');empty.className='history-empty';empty.textContent='ستظهر محادثاتك هنا';box.appendChild(empty)}}
@@ -217,6 +303,7 @@ if (installButton) installButton.addEventListener("click", async () => {
   installButton.hidden = true;
 });
 
+initNexAuth();
 loadConversations();
 fetch("/api/health").then(r => r.json()).then(data => {
   if (!data.apiKeyConfigured) toast("واجهة NEX جاهزة، لكن مفتاح Gemini يحتاج إلى ضبط في الخادم.");
