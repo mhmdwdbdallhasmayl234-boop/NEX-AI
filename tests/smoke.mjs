@@ -54,7 +54,7 @@ const searchOriginalFetch = globalThis.fetch;
 try {
   let googleSearchCalls = 0;
   globalThis.fetch = async (url, options) => {
-    assert.match(String(url), /generativelanguage\\.googleapis\\.com\\/v1beta\\/interactions/);
+    assert.ok(String(url).includes("generativelanguage.googleapis.com/v1beta/interactions"));
     googleSearchCalls++;
     const requestBody = JSON.parse(options.body);
     assert.deepEqual(requestBody.tools, [{ type: "google_search" }]);
@@ -93,7 +93,7 @@ try {
         status: 503, headers: { "content-type": "application/json" }
       });
     }
-    assert.match(String(url), /duckduckgo\\.com/);
+    assert.ok(String(url).includes("duckduckgo.com"));
     return new Response(
       '<a class="result__a" href="https://example.org/fallback">نتيجة البحث الاحتياطي</a><div class="result__snippet">وصف النتيجة</div>',
       { status: 200, headers: { "content-type": "text/html" } }
