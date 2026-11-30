@@ -284,8 +284,7 @@ export default {
       try {
         const result = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
           prompt,
-          steps: 4,
-          seed: Math.floor(Math.random() * 2147483647)
+          steps: 4
         });
         if (!result?.image || typeof result.image !== "string") {
           console.error("NEX image model returned no image");
