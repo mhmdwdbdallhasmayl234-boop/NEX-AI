@@ -54,12 +54,6 @@ const searchOriginalFetch = globalThis.fetch;
 try {
   let providerCalls = 0;
   globalThis.fetch = async (url) => {
-    if (String(url).includes("generativelanguage.googleapis.com")) {
-      providerCalls++;
-      return new Response(JSON.stringify({ error: { status: "RESOURCE_EXHAUSTED" } }), {
-        status: 429, headers: { "content-type": "application/json" }
-      });
-    }
     assert.match(String(url), /duckduckgo\.com/);
     return new Response(
       '<a class="result__a" href="https://example.com/latest">خبر تجريبي</a><div class="result__snippet">وصف نتيجة البحث</div>',
@@ -78,7 +72,7 @@ try {
   assert.ok(searchedBody.answer.includes("\n\n"), "search results should use real line breaks");
   assert.ok(!searchedBody.answer.includes("\\n"), "search results should not show escaped newline text");
   assert.equal(searchedBody.citations?.[0]?.url, "https://example.com/latest");
-  assert.equal(providerCalls, 2, "search fallback should run after both Gemini attempts");
+  assert.equal(providerCalls, 0, "direct web search should not wait for Gemini");
 } finally {
   globalThis.fetch = searchOriginalFetch;
 }
@@ -86,9 +80,6 @@ try {
 const networkSearchOriginalFetch = globalThis.fetch;
 try {
   globalThis.fetch = async (url) => {
-    if (String(url).includes("generativelanguage.googleapis.com")) {
-      throw new TypeError("simulated provider network failure");
-    }
     assert.match(String(url), /duckduckgo\.com/);
     return new Response(
       '<a class="result__a" href="https://example.org/network-result">نتيجة عند تعطل الاتصال</a>',
