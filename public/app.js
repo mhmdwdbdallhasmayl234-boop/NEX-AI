@@ -196,82 +196,100 @@ function restoreChat() {
 
 let nexSpeechRun = 0;
 
-function splitSpeechText(value, maxLength = 220) {
-  const words = String(value || "").replace(/\s+/g, " ").trim().split(" ");
+function splitSpeechText(value, maxLength = 2600) {
+  const text = String(value || "").replace(/\s+/g, " ").trim();
+  if (!text) return [];
+  if (text.length <= maxLength) return [text];
+
+  const sentences = text.match(/[^.!?؟؛]+[.!?؟؛]?/g) || [text];
   const chunks = [];
   let current = "";
-  for (const word of words) {
-    if (!word) continue;
-    if ((current + " " + word).trim().length > maxLength && current) {
+  for (const sentence of sentences) {
+    const part = sentence.trim();
+    if (!part) continue;
+    if (current && (current + " " + part).length > maxLength) {
       chunks.push(current.trim());
-      current = word;
+      current = part;
     } else {
-      current = (current + " " + word).trim();
+      current = (current + " " + part).trim();
     }
-    if (/[.!?؟؛،]$/.test(current) && current.length > 70) {
-      chunks.push(current.trim());
+    if (current.length > maxLength) {
+      const words = current.split(" ");
       current = "";
+      let piece = "";
+      for (const word of words) {
+        if (piece && (piece + " " + word).length > maxLength) {
+          chunks.push(piece.trim());
+          piece = word;
+        } else {
+          piece = (piece + " " + word).trim();
+        }
+      }
+      current = piece;
     }
   }
-  if (current.trim()) chunks.push(current.trim());
+  if (current) chunks.push(current.trim());
   return chunks;
 }
 
 function speakReply(text) {
-  if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+  if (!(window.speechSynthesis && window.SpeechSynthesisUtterance)) {
     toast("ميزة الصوت غير مدعومة في هذا المتصفح.");
     return;
   }
+
   const synth = window.speechSynthesis;
   const runId = ++nexSpeechRun;
-  synth.cancel();
-
   const chunks = splitSpeechText(text);
   if (!chunks.length) return;
 
-  const speakChunks = () => {
-    if (runId !== nexSpeechRun) return;
+  // اختيار أفضل صوت عربي متاح على الجهاز؛ جودة الصوت تعتمد على الأصوات المثبتة في Android.
+  const chooseArabicVoice = () => {
     const voices = synth.getVoices();
-    const arabicVoice =
-      voices.find(voice => /^ar[-_]?(SA|EG)\b/i.test(voice.lang)) ||
-      voices.find(voice => /^ar([_-]|$)/i.test(voice.lang)) ||
+    return voices.find(v => /^ar[-_]?(SA|EG)([-_]|$)/i.test(v.lang)) ||
+      voices.find(v => /^ar([_-]|$)/i.test(v.lang)) ||
       null;
-    let index = 0;
+  };
 
-    const speakNext = () => {
-      if (runId !== nexSpeechRun || index >= chunks.length) return;
-      const utterance = new SpeechSynthesisUtterance(chunks[index++]);
-      utterance.lang = "ar";
-      utterance.rate = 0.92;
-      utterance.pitch = 1;
+  const startSpeaking = () => {
+    if (runId !== nexSpeechRun) return;
+    const voice = chooseArabicVoice();
+    chunks.forEach((chunk, index) => {
+      const utterance = new SpeechSynthesisUtterance(chunk);
+      utterance.lang = voice?.lang || "ar";
+      utterance.rate = 0.96;
+      utterance.pitch = 1.02;
       utterance.volume = 1;
-      if (arabicVoice) utterance.voice = arabicVoice;
-      utterance.onend = () => {
-        if (runId === nexSpeechRun) setTimeout(speakNext, 100);
+      if (voice) utterance.voice = voice;
+      utterance.onstart = () => {
+        if (runId !== nexSpeechRun) synth.cancel();
       };
       utterance.onerror = event => {
-        if (runId === nexSpeechRun && event.error !== "canceled" && event.error !== "interrupted") {
-          setTimeout(speakNext, 180);
+        if (runId === nexSpeechRun && !["canceled", "interrupted"].includes(event.error)) {
+          console.warn("NEX speech playback error:", event.error);
+          toast("تعذر إكمال تشغيل الصوت. حاول الاستماع مرة أخرى.");
         }
       };
       synth.speak(utterance);
-    };
-    speakNext();
+    });
   };
 
-  if (synth.getVoices().length) {
-    speakChunks();
-  } else {
-    let finished = false;
-    const start = () => {
-      if (finished || runId !== nexSpeechRun) return;
-      finished = true;
-      synth.removeEventListener?.("voiceschanged", start);
-      speakChunks();
-    };
-    synth.addEventListener?.("voiceschanged", start, { once: true });
-    setTimeout(start, 900);
-  }
+  synth.cancel();
+  // مهلة قصيرة بعد cancel تمنع بعض متصفحات Android من إسقاط أول مقطع.
+  setTimeout(() => {
+    if (runId !== nexSpeechRun) return;
+    if (synth.getVoices().length) {
+      startSpeaking();
+    } else {
+      const onVoices = () => {
+        if (runId !== nexSpeechRun) return;
+        synth.removeEventListener?.("voiceschanged", onVoices);
+        startSpeaking();
+      };
+      synth.addEventListener?.("voiceschanged", onVoices, { once: true });
+      setTimeout(onVoices, 1200);
+    }
+  }, 120);
 }
 function addSpeakButton(bubble, text) {
   if (!("speechSynthesis" in window)) return;
