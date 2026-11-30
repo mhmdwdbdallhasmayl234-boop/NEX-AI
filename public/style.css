@@ -236,3 +236,61 @@ body.light-mode .speak-reply{
 @media(max-width:760px){
   .conversation-history{max-height:36vh}
 }
+
+
+/* NEX free image creation */
+.image-mode-button{
+  min-height:36px;
+  padding:7px 10px;
+  border:1px solid #5367ad;
+  border-radius:10px;
+  background:#202d52;
+  color:#e8edff;
+  font:inherit;
+  font-size:11px;
+  cursor:pointer;
+  white-space:nowrap;
+}
+.image-mode-button.active{
+  background:#294d4b;
+  border-color:#4caa95;
+  color:#b8f4e4;
+}
+.generated-image{
+  display:block;
+  width:min(100%,520px);
+  height:auto;
+  margin-top:12px;
+  border:1px solid var(--line);
+  border-radius:13px;
+}
+.generated-image-download{
+  display:inline-flex;
+  margin-top:10px;
+  padding:8px 12px;
+  border-radius:9px;
+  background:#263b68;
+  color:#fff;
+  text-decoration:none;
+  font-size:12px;
+}
+.image-quota-note{
+  display:block;
+  margin-top:8px;
+  color:var(--muted);
+  font-size:10px;
+}
+body.light-mode .image-mode-button{
+  color:#23385e;
+  background:#e8eefb;
+  border-color:#bac9e5;
+}
+body.light-mode .image-mode-button.active{
+  color:#15564b;
+  background:#def4ec;
+  border-color:#8acbb9;
+}
+@media(max-width:480px){
+  .image-mode-button{font-size:10px;padding:6px 8px;min-height:34px}
+  .generated-image{border-radius:10px}
+}
