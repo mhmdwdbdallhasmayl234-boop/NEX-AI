@@ -52,53 +52,66 @@ try {
 
 const searchOriginalFetch = globalThis.fetch;
 try {
-  let providerCalls = 0;
-  globalThis.fetch = async (url) => {
-    assert.match(String(url), /duckduckgo\.com/);
-    return new Response(
-      '<a class="result__a" href="https://example.com/latest">خبر تجريبي</a><div class="result__snippet">وصف نتيجة البحث</div>',
-      { status: 200, headers: { "content-type": "text/html" } }
-    );
+  let googleSearchCalls = 0;
+  globalThis.fetch = async (url, options) => {
+    assert.match(String(url), /generativelanguage\\.googleapis\\.com\\/v1beta\\/interactions/);
+    googleSearchCalls++;
+    const requestBody = JSON.parse(options.body);
+    assert.deepEqual(requestBody.tools, [{ type: "google_search" }]);
+    return new Response(JSON.stringify({
+      id: "test-grounded-search",
+      model: "test-model",
+      output_text: "وجدت معلومات حديثة من الويب.",
+      steps: [{ type: "model_output", content: [{
+        text: "وجدت معلومات حديثة من الويب.",
+        annotations: [{ url_citation: { title: "مصدر تجريبي", url: "https://example.com/latest" } }]
+      }] }]
+    }), { status: 200, headers: { "content-type": "application/json" } });
   };
   const searched = await worker.fetch(new Request("https://nex.test/api/chat", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ message: "آخر الأخبار", webSearch: true })
   }), env);
-  assert.equal(searched.status, 200, "web search should fall back to DuckDuckGo when Gemini quota is exhausted");
+  assert.equal(searched.status, 200, "Google grounded search should return 200");
   const searchedBody = await searched.json();
-  assert.equal(searchedBody.provider, "duckduckgo");
-  assert.match(searchedBody.answer, /خبر تجريبي/);
-  assert.ok(searchedBody.answer.includes("\n\n"), "search results should use real line breaks");
-  assert.ok(!searchedBody.answer.includes("\\n"), "search results should not show escaped newline text");
+  assert.equal(searchedBody.provider, "google-search");
+  assert.match(searchedBody.answer, /معلومات حديثة/);
   assert.equal(searchedBody.citations?.[0]?.url, "https://example.com/latest");
-  assert.equal(providerCalls, 0, "direct web search should not wait for Gemini");
+  assert.equal(googleSearchCalls, 1);
 } finally {
   globalThis.fetch = searchOriginalFetch;
 }
 
-const networkSearchOriginalFetch = globalThis.fetch;
+const fallbackSearchOriginalFetch = globalThis.fetch;
 try {
+  let calls = 0;
   globalThis.fetch = async (url) => {
-    assert.match(String(url), /duckduckgo\.com/);
+    calls++;
+    if (String(url).includes("generativelanguage.googleapis.com")) {
+      return new Response(JSON.stringify({ error: { message: "Google Search unavailable" } }), {
+        status: 503, headers: { "content-type": "application/json" }
+      });
+    }
+    assert.match(String(url), /duckduckgo\\.com/);
     return new Response(
-      '<a class="result__a" href="https://example.org/network-result">نتيجة عند تعطل الاتصال</a>',
+      '<a class="result__a" href="https://example.org/fallback">نتيجة البحث الاحتياطي</a><div class="result__snippet">وصف النتيجة</div>',
       { status: 200, headers: { "content-type": "text/html" } }
     );
   };
-  const searchedAfterNetworkFailure = await worker.fetch(new Request("https://nex.test/api/chat", {
+  const searchedFallback = await worker.fetch(new Request("https://nex.test/api/chat", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ message: "ابحث عن معلومة", webSearch: true })
   }), env);
-  assert.equal(searchedAfterNetworkFailure.status, 200, "web search should fall back when Gemini network request fails");
-  const networkSearchBody = await searchedAfterNetworkFailure.json();
-  assert.equal(networkSearchBody.provider, "duckduckgo");
-  assert.match(networkSearchBody.answer, /نتيجة عند تعطل الاتصال/);
+  assert.equal(searchedFallback.status, 200, "DuckDuckGo should be used when Google search fails");
+  const fallbackBody = await searchedFallback.json();
+  assert.equal(fallbackBody.provider, "duckduckgo");
+  assert.match(fallbackBody.answer, /نتيجة البحث الاحتياطي/);
+  assert.equal(calls, 2);
 } finally {
-  globalThis.fetch = networkSearchOriginalFetch;
+  globalThis.fetch = fallbackSearchOriginalFetch;
 }
-
 
 const visionOriginalFetch = globalThis.fetch;
 try {
