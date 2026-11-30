@@ -93,6 +93,9 @@ try {
         status: 503, headers: { "content-type": "application/json" }
       });
     }
+    if (String(url).includes("bing.com")) {
+      return new Response("Bing unavailable", { status: 503 });
+    }
     assert.ok(String(url).includes("duckduckgo.com"));
     return new Response(
       '<a class="result__a" href="https://example.org/fallback">نتيجة البحث الاحتياطي</a><div class="result__snippet">وصف النتيجة</div>',
@@ -108,7 +111,7 @@ try {
   const fallbackBody = await searchedFallback.json();
   assert.equal(fallbackBody.provider, "duckduckgo");
   assert.match(fallbackBody.answer, /نتيجة البحث الاحتياطي/);
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
 } finally {
   globalThis.fetch = fallbackSearchOriginalFetch;
 }
