@@ -10,3 +10,6 @@ run_worker_first = ["/api/*"]
 
 [observability]
 enabled = true
+
+[ai]
+binding = "AI"
