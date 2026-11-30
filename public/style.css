@@ -74,3 +74,53 @@ body.light-mode .composer textarea{color:#17233a}
   .sidebar:not(.open){pointer-events:none}
   .sidebar-backdrop:not([hidden]){display:block!important;z-index:4}
 }
+
+
+/* Responsive chat layout refinement — mobile-first, full-height workspace */
+html,body{width:100%;min-height:100%;margin:0}
+.app-shell{width:100%;min-height:100vh;min-height:100dvh}
+.main{height:100vh;height:100dvh;min-height:0;overflow:hidden}
+.chat-area{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;width:min(820px,100%);padding:34px 28px 28px}
+.composer-wrap{flex:0 0 auto;width:min(820px,100%);padding:0 28px calc(14px + env(safe-area-inset-bottom))}
+.topbar{flex:0 0 68px;min-height:68px}
+.composer{width:100%}
+@media(max-width:760px){
+  .app-shell{display:block;min-height:100dvh}
+  .main{width:100%;height:100dvh;min-height:0}
+  .topbar{height:58px;min-height:58px;flex-basis:58px;padding:0 12px;gap:9px}
+  .top-title strong{font-size:13px}
+  .top-title span{display:none}
+  .top-actions{display:flex;align-items:center;gap:5px;min-width:0}
+  .online-pill{display:none}
+  .account-button{max-width:118px;margin:0;padding:7px 9px;font-size:11px}
+  .install-app-button{margin:0}
+  .chat-area{width:100%;padding:22px 14px 18px}
+  .welcome{padding:22px 0 26px}
+  .welcome-symbol{width:55px;height:55px;font-size:31px;margin-bottom:17px}
+  .welcome h1{font-size:25px;margin:9px 0}
+  .welcome p{font-size:13px;margin-bottom:22px;padding:0 8px}
+  .messages{gap:15px}
+  .message{gap:8px}
+  .avatar{width:29px;height:29px;border-radius:10px;font-size:12px}
+  .bubble{max-width:calc(100% - 38px);padding:11px 13px;font-size:13px;line-height:1.85}
+  .composer-wrap{position:relative;width:100%;padding:8px 10px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,transparent 0,#090e1bf2 12%,#090e1b 100%)}
+  .composer-tools{gap:7px;margin:0 3px 7px}
+  .privacy-note{display:none}
+  .search-toggle{font-size:11px}
+  .voice-reply-toggle{font-size:10px}
+  .composer{border-radius:16px;padding:9px 11px 8px}
+  .composer textarea{font-size:14px;min-height:38px;max-height:130px}
+  .composer-bottom{margin-top:5px}
+  .composer-actions{gap:6px}
+  .icon-button{width:36px;height:36px}
+  .send-button{padding:8px 12px}
+  .disclaimer{font-size:9px;margin:7px 0 0}
+}
+@media(max-width:380px){
+  .topbar{padding:0 8px;gap:6px}
+  .account-button{max-width:100px;font-size:10px}
+  .chat-area{padding-right:10px;padding-left:10px}
+  .composer-wrap{padding-right:7px;padding-left:7px}
+  .composer-tools{flex-wrap:wrap}
+  .voice-reply-toggle{margin-right:auto}
+}
