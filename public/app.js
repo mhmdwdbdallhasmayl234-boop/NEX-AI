@@ -86,8 +86,12 @@ function setBusy(value) {
 }
 async function sendMessage(text) {
   text = String(text || "").trim();
-  if (!text || busy) return;
-  addMessage("user", text); history.push({ role: "user", content: text }); persistConversation();
+  const imageForRequest = selectedImageData;
+  if ((!text && !imageForRequest) || busy) return;
+  const visibleUserText = text || "📷 صورة مرفقة — يرجى تحليلها.";
+  addMessage("user", visibleUserText);
+  history.push({ role: "user", content: visibleUserText });
+  persistConversation();
   input.value = ""; input.style.height = "auto"; setBusy(true);
   const pending = addMessage("assistant", "NEX AI يتصل بالخادم...");
   pending.querySelector(".bubble").classList.add("typing");
