@@ -36,7 +36,18 @@ function initNexAuth() {
       const logout = $("logoutButton");
       if (logout) logout.hidden = !user;
       const status = $("accountStatus");
-      if (status) status.textContent = user ? ("تم تسجيل الدخول: " + (user.email || user.displayName || "حسابك")) : "سجّل الدخول لحفظ هويتك والوصول إلى حسابك.";
+      if (status) status.textContent = user ? "ملفك الشخصي في NEX AI" : "سجّل الدخول لحفظ هويتك والوصول إلى حسابك.";
+      const panel = $("profilePanel");
+      if (panel) panel.hidden = !user;
+      if (user) {
+        $("profileName").textContent = user.displayName || "مستخدم NEX";
+        $("profileEmail").textContent = user.email || "";
+        $("profileNameInput").value = user.displayName || "";
+        $("profilePhotoInput").value = user.photoURL || "";
+        const avatar = $("profileAvatar");
+        avatar.textContent = user.photoURL ? "" : (user.displayName || "مستخدم NEX").trim().charAt(0) || "👤";
+        avatar.style.backgroundImage = user.photoURL ? "url('" + user.photoURL.replace(/['()\\\\]/g, "") + "')" : "none";
+      }
     });
   } catch (error) {
     console.error("NEX Firebase init:", error);
@@ -92,6 +103,57 @@ $("logoutButton").addEventListener("click", async () => {
   try { await nexAuth.signOut(); closeAccountModal(); toast("تم تسجيل الخروج."); }
   catch (error) { handleAuthError(error); }
 });
+
+$("saveProfileButton").addEventListener("click", async () => {
+  if (!nexUser) return toast("سجّل الدخول أولاً.");
+  const displayName = $("profileNameInput").value.trim();
+  const photoURL = $("profilePhotoInput").value.trim();
+  if (!displayName) return toast("اكتب الاسم الذي تريد ظهوره في ملفك الشخصي.");
+  if (photoURL) {
+    try { const url = new URL(photoURL); if (!["http:","https:"].includes(url.protocol)) throw new Error(); }
+    catch { return toast("رابط الصورة غير صحيح. استخدم رابطاً يبدأ بـ https://"); }
+  }
+  try {
+    $("saveProfileButton").disabled = true;
+    await nexUser.updateProfile({ displayName, photoURL: photoURL || null });
+    await nexUser.reload();
+    nexUser = nexAuth.currentUser;
+    $("profileName").textContent = nexUser.displayName || displayName;
+    $("accountButton").textContent = "👤 " + displayName;
+    const avatar = $("profileAvatar");
+    avatar.textContent = photoURL ? "" : displayName.charAt(0);
+    avatar.style.backgroundImage = photoURL ? "url('" + photoURL.replace(/['()\\\\]/g, "") + "')" : "none";
+    toast("تم تحديث ملفك الشخصي.");
+  } catch (error) { handleAuthError(error); }
+  finally { $("saveProfileButton").disabled = false; }
+});
+
+function loadProfileSettings() {
+  let prefs = {};
+  try { prefs = JSON.parse(localStorage.getItem("nex_profile_settings") || "{}"); } catch {}
+  $("profileVoiceSetting").checked = !!prefs.voice;
+  $("profileLightSetting").checked = !!prefs.light;
+  $("profileEnglishSetting").checked = !!prefs.english;
+  autoSpeakReplies = !!prefs.voice;
+  $("voiceReplyToggle").setAttribute("aria-pressed", String(autoSpeakReplies));
+  $("voiceReplyToggle").textContent = autoSpeakReplies ? "🔊 الردود الصوتية مفعّلة" : "🔇 الردود الصوتية متوقفة";
+  document.documentElement.lang = prefs.english ? "en" : "ar";
+  document.documentElement.dir = prefs.english ? "ltr" : "rtl";
+  document.body.classList.toggle("light-mode", !!prefs.light);
+}
+function saveProfileSettings() {
+  const prefs = { voice: $("profileVoiceSetting").checked, light: $("profileLightSetting").checked, english: $("profileEnglishSetting").checked };
+  localStorage.setItem("nex_profile_settings", JSON.stringify(prefs));
+  autoSpeakReplies = prefs.voice;
+  $("voiceReplyToggle").setAttribute("aria-pressed", String(autoSpeakReplies));
+  $("voiceReplyToggle").textContent = autoSpeakReplies ? "🔊 الردود الصوتية مفعّلة" : "🔇 الردود الصوتية متوقفة";
+  document.documentElement.lang = prefs.english ? "en" : "ar";
+  document.documentElement.dir = prefs.english ? "ltr" : "rtl";
+  document.body.classList.toggle("light-mode", prefs.light);
+  toast("تم حفظ إعداداتك على هذا الجهاز.");
+}
+["profileVoiceSetting","profileLightSetting","profileEnglishSetting"].forEach(id => $(id).addEventListener("change", saveProfileSettings));
+loadProfileSettings();
 
 function loadConversations(){try{const v=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');conversations=Array.isArray(v)?v:[]}catch{conversations=[]}renderConversationList()}
 function persistConversation(){if(!history.length)return;if(!activeConversationId)activeConversationId=(globalThis.crypto?.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2));let item=conversations.find(x=>x.id===activeConversationId);if(!item){item={id:activeConversationId,title:(history.find(x=>x.role==='user')||{}).content?.slice(0,42)||'محادثة جديدة',updatedAt:Date.now(),messages:[]};conversations.unshift(item)}item.messages=history.slice(-100);item.updatedAt=Date.now();conversations.sort((a,b)=>b.updatedAt-a.updatedAt);conversations=conversations.slice(0,50);try{localStorage.setItem(STORAGE_KEY,JSON.stringify(conversations))}catch{toast('مساحة حفظ الهاتف ممتلئة؛ احذف بعض بيانات المتصفح.')}renderConversationList()}
