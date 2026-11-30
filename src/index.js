@@ -111,6 +111,34 @@ async function answerWithSearchFallback(env, message, history) {
 }
 
 
+async function answerWithGeminiSearch(env, message, history) {
+  const transcript = history
+    .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
+    .map(item => (item.role === "assistant" ? "NEX AI" : "المستخدم") + ": " + item.content.slice(0, 2000))
+    .join("\\n\\n");
+  const input = (transcript ? "سياق المحادثة السابقة:\\n" + transcript + "\\n\\n" : "") +
+    "ابحث على الويب عن السؤال التالي، ثم أجب بالعربية مع ذكر المصادر والروابط: " + message;
+  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+    body: JSON.stringify({
+      model: MODEL,
+      input,
+      system_instruction: SYSTEM_INSTRUCTION,
+      tools: [{ type: "google_search" }],
+      store: false
+    }),
+    signal: AbortSignal.timeout(35000)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload?.error?.message || ("Gemini Search HTTP " + response.status));
+  const answer = extractOutput(payload);
+  const citations = extractCitations(payload);
+  if (!answer || !citations.length) throw new Error("Google Search لم يُرجع إجابة ومصادر قابلة للاستخدام.");
+  return { answer, citations, model: payload?.model || MODEL, provider: "google-search" };
+}
+
+
 async function callGeminiVision(env, message, imageDataUrl) {
   const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(imageDataUrl);
   if (!match) return { error: "صيغة الصورة غير مدعومة. استخدم JPG أو PNG أو WEBP." };
@@ -204,23 +232,29 @@ export default {
 
       const history = Array.isArray(body?.history) ? body.history.slice(-10) : [];
 
-      // Search requests use the independent web-search provider directly.
-      // This avoids waiting for a model/tool call that may return without search results.
+      // Use Google's supported grounded-search tool first; DuckDuckGo is a fallback.
       if (body?.webSearch === true) {
         try {
-          const searchResult = await answerWithSearchFallback(env, message, history);
-          return json({
-            answer: searchResult.answer,
-            citations: searchResult.citations,
-            model: "duckduckgo-search",
-            provider: "duckduckgo"
-          }, 200, cors);
-        } catch (searchError) {
-          console.error("NEX direct web search failed", searchError?.message || searchError?.name || "SearchError");
-          return json({
-            error: "تعذر الوصول إلى محرك البحث الخارجي حالياً: " + (searchError?.message || "لم تصل نتائج."),
-            stage: "direct-web-search"
-          }, 502, cors);
+          const searchResult = await answerWithGeminiSearch(env, message, history);
+          return json(searchResult, 200, cors);
+        } catch (googleSearchError) {
+          console.warn("NEX Google Search unavailable; trying DuckDuckGo", googleSearchError?.message || "SearchError");
+          try {
+            const backup = await answerWithSearchFallback(env, message, history);
+            return json({
+              answer: backup.answer,
+              citations: backup.citations,
+              model: "duckduckgo-search",
+              provider: "duckduckgo",
+              fallbackUsed: true
+            }, 200, cors);
+          } catch (fallbackError) {
+            return json({
+              error: "تعذر تشغيل البحث الخارجي عبر Google وDuckDuckGo. " +
+                (fallbackError?.message || googleSearchError?.message || "لم تصل نتائج."),
+              stage: "all-search-providers-failed"
+            }, 502, cors);
+          }
         }
       }
 
