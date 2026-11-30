@@ -76,6 +76,22 @@
       <div class="welcome-symbol account-mark">N</div>
       <h2 id="accountTitle">حساب NEX AI</h2>
       <p id="accountStatus">سجّل الدخول لحفظ هويتك والوصول إلى حسابك.</p>
+      <div id="profilePanel" class="profile-panel" hidden>
+        <div class="profile-avatar" id="profileAvatar">👤</div>
+        <div class="profile-summary"><strong id="profileName">مستخدم NEX</strong><small id="profileEmail"></small></div>
+        <div class="profile-fields">
+          <label>اسمك الظاهر<input id="profileNameInput" type="text" maxlength="50" placeholder="اكتب اسمك"></label>
+          <label>رابط صورتك الشخصية (اختياري)<input id="profilePhotoInput" type="url" placeholder="https://..."></label>
+          <button type="button" id="saveProfileButton" class="email-auth">حفظ الملف الشخصي</button>
+        </div>
+        <div class="settings-panel">
+          <h3>⚙️ إعدادات NEX AI</h3>
+          <label class="setting-row"><span>الردود الصوتية التلقائية</span><input type="checkbox" id="profileVoiceSetting"></label>
+          <label class="setting-row"><span>الوضع الفاتح</span><input type="checkbox" id="profileLightSetting"></label>
+          <label class="setting-row"><span>اللغة الإنجليزية</span><input type="checkbox" id="profileEnglishSetting"></label>
+          <small>تُحفظ هذه التفضيلات على هذا الجهاز حالياً.</small>
+        </div>
+      </div>
       <button type="button" id="googleAuthButton" class="google-auth">متابعة باستخدام Google</button>
       <div class="account-divider">أو بالبريد الإلكتروني</div>
       <select id="authMode" aria-label="نوع العملية"><option value="signup">إنشاء حساب جديد</option><option value="login">تسجيل الدخول</option></select>
