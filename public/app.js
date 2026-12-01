@@ -174,17 +174,32 @@ async function loadAccountMemory() {
   }
 }
 $("saveMemoryButton")?.addEventListener("click", async () => {
-  if (!nexUser) return toast("سجّل الدخول أولاً.");
+  if (!nexUser) {
+    $("memoryStatus").textContent = "يجب تسجيل الدخول أولاً لحفظ الذاكرة.";
+    return toast("سجّل الدخول أولاً.");
+  }
   const button = $("saveMemoryButton");
+  const status = $("memoryStatus");
+  const originalLabel = button.textContent;
   button.disabled = true;
+  button.textContent = "جارٍ الحفظ...";
+  status.textContent = "جارٍ إرسال ذاكرتك إلى قاعدة البيانات...";
   try {
     const data = await memoryRequest("PUT", { memory: $("memoryText").value });
     $("memoryText").value = data.memory || "";
-    $("memoryStatus").textContent = "تم حفظ ذاكرتك في حسابك بأمان.";
-    toast("تم حفظ ذاكرة NEX الشخصية.");
+    status.textContent = "✓ تم الحفظ بنجاح في ذاكرتك الدائمة.";
+    button.textContent = "تم الحفظ ✓";
+    toast("تم حفظ ذاكرة NEX الشخصية بنجاح.");
   } catch (error) {
+    status.textContent = "تعذر الحفظ: " + (error.message || "حدث خطأ. حاول مرة أخرى.");
+    button.textContent = "إعادة المحاولة";
     toast(error.message || "تعذر حفظ الذاكرة.");
-  } finally { button.disabled = false; }
+  } finally {
+    button.disabled = false;
+    setTimeout(() => {
+      if (button.textContent === "تم الحفظ ✓" || button.textContent === "إعادة المحاولة") button.textContent = originalLabel;
+    }, 2500);
+  }
 });
 $("deleteMemoryButton")?.addEventListener("click", async () => {
   if (!nexUser) return toast("سجّل الدخول أولاً.");
@@ -361,11 +376,38 @@ function toast(message) {
   const el = $("toast"); el.textContent = message; el.classList.add("show");
   setTimeout(() => el.classList.remove("show"), 4500);
 }
+async function copyMessageText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(String(text || ""));
+    } else {
+      const field = document.createElement("textarea");
+      field.value = String(text || "");
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      field.select();
+      const copied = document.execCommand("copy");
+      field.remove();
+      if (!copied) throw new Error("تعذر النسخ من هذا المتصفح.");
+    }
+    toast("تم نسخ نص الرسالة.");
+  } catch (error) {
+    toast(error.message || "تعذر نسخ الرسالة. حاول تحديد النص يدوياً.");
+  }
+}
 function addMessage(role, text, citations = []) {
   $("welcome").hidden = true;
   const row = document.createElement("div"); row.className = "message " + role;
   const avatar = document.createElement("div"); avatar.className = "avatar"; avatar.textContent = role === "user" ? "أ" : "N";
-  const bubble = document.createElement("div"); bubble.className = "bubble"; bubble.textContent = text;
+  const bubble = document.createElement("div"); bubble.className = "bubble has-copy"; bubble.textContent = text;
+  const copyButton = document.createElement("button");
+  copyButton.type = "button";
+  copyButton.className = "copy-message";
+  copyButton.textContent = "⧉ نسخ";
+  copyButton.setAttribute("aria-label", "نسخ نص الرسالة");
+  copyButton.addEventListener("click", () => copyMessageText(text));
+  bubble.appendChild(copyButton);
   if (citations.length) {
     const box = document.createElement("div"); box.className = "citations";
     const title = document.createElement("div"); title.textContent = "المصادر"; box.appendChild(title);
