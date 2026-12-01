@@ -334,7 +334,15 @@ function setBusy(value) {
 let imageGenerationMode = false;
 const DAILY_IMAGE_LIMIT = 3;
 function imageUsageKey() {
-  return "nex_image_usage_" + new Date().toISOString().slice(0, 10);
+  // Reset at Sudan local midnight; separate counters for signed-in users on this browser.
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone: "Africa/Khartoum", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(new Date());
+  const date = parts.find(x => x.type === "year").value + "-" +
+    parts.find(x => x.type === "month").value + "-" +
+    parts.find(x => x.type === "day").value;
+  const identity = nexUser?.uid || "guest-device";
+  return "nex_image_usage_" + identity + "_" + date;
 }
 function getDailyImageCount() {
   try { return Number(localStorage.getItem(imageUsageKey()) || 0) || 0; }
@@ -389,17 +397,40 @@ async function sendImageGeneration(prompt) {
     image.loading = "lazy";
     image.src = "data:" + (data.mimeType || "image/jpeg") + ";base64," + data.image;
     bubble.appendChild(image);
-    const download = document.createElement("a");
+    const download = document.createElement("button");
+    download.type = "button";
     download.className = "generated-image-download";
-    download.href = image.src;
-    download.download = "NEX-AI-image-" + Date.now() + ".jpg";
-    download.textContent = "⬇ حفظ الصورة";
+    download.textContent = "📲 حفظ الصورة في الهاتف";
+    download.addEventListener("click", async () => {
+      try {
+        const raw = atob(data.image);
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        const file = new File([bytes], "NEX-AI-image-" + Date.now() + ".jpg", { type: data.mimeType || "image/jpeg" });
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: "صورة من NEX AI" });
+          toast("اختر تطبيق الصور أو المعرض من قائمة المشاركة لحفظها.");
+        } else {
+          const blobUrl = URL.createObjectURL(file);
+          const link = document.createElement("a");
+          link.href = blobUrl;
+          link.download = file.name;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+          toast("تم تنزيل الصورة. ستجدها في مجلد التنزيلات.");
+        }
+      } catch (saveError) {
+        if (saveError?.name !== "AbortError") toast("تعذر فتح خيارات حفظ الصورة. جرّب التنزيل من Chrome.");
+      }
+    });
     bubble.appendChild(download);
     localStorage.setItem(imageUsageKey(), String(used + 1));
     const remaining = DAILY_IMAGE_LIMIT - used - 1;
     const note = document.createElement("small");
     note.className = "image-quota-note";
-    note.textContent = "المتبقي اليوم على هذا الجهاز: " + remaining + " من " + DAILY_IMAGE_LIMIT;
+    note.textContent = "المتبقي اليوم: " + remaining + " من " + DAILY_IMAGE_LIMIT + " صور مجانية.";
     bubble.appendChild(note);
     history.push({ role: "assistant", content: "تم إنشاء صورة بنجاح. الوصف: " + prompt });
     persistConversation();
