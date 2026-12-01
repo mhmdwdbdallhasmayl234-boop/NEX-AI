@@ -369,3 +369,26 @@ body.light-mode .account-card .settings-panel input{
   color:#17233a;
   border-color:#cbd6e8;
 }
+
+
+/* Message copy control */
+.bubble.has-copy{position:relative;padding-top:43px}
+.copy-message{
+  position:absolute;
+  top:7px;
+  inset-inline-start:9px;
+  min-height:29px;
+  padding:4px 10px;
+  border:1px solid #425477;
+  border-radius:8px;
+  background:#1a2942;
+  color:#dce7ff;
+  font:inherit;
+  font-size:11px;
+  line-height:1.4;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+.copy-message:active{transform:scale(.97)}
+.copy-message:focus-visible{outline:2px solid #8294ff;outline-offset:2px}
+body.light-mode .copy-message{background:#e7eefb;color:#263b69;border-color:#c4d1e8}
