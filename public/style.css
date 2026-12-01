@@ -294,3 +294,78 @@ body.light-mode .image-mode-button.active{
   .image-mode-button{font-size:10px;padding:6px 8px;min-height:34px}
   .generated-image{border-radius:10px}
 }
+
+
+/* Mobile account modal: fit small screens and keep actions reachable above keyboard */
+.account-modal{
+  box-sizing:border-box;
+  align-items:start;
+  justify-items:center;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  padding: max(10px, env(safe-area-inset-top)) 10px max(12px, env(safe-area-inset-bottom));
+}
+.account-card{
+  box-sizing:border-box;
+  width:min(440px,100%);
+  max-height:calc(100dvh - 22px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  padding:20px 16px 22px;
+  margin:auto 0;
+}
+.account-card .settings-panel{
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.account-card .settings-panel textarea,
+.account-card .settings-panel input{
+  box-sizing:border-box;
+  width:100%;
+  max-width:100%;
+  min-height:48px;
+  padding:12px;
+  border:1px solid #344866;
+  border-radius:10px;
+  background:#0c1424;
+  color:#fff;
+  font:inherit;
+  font-size:16px;
+  line-height:1.6;
+}
+.account-card .settings-panel textarea{
+  min-height:116px;
+  resize:vertical;
+}
+.account-card .settings-panel button{
+  min-height:48px;
+  padding:12px 14px;
+  touch-action:manipulation;
+}
+.account-card button,
+.account-card input,
+.account-card textarea,
+.account-card select{
+  touch-action:manipulation;
+}
+@media(max-width:480px){
+  .account-modal{
+    padding:8px 8px max(10px, env(safe-area-inset-bottom));
+  }
+  .account-card{
+    width:100%;
+    max-height:calc(100dvh - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding:18px 13px 20px;
+    border-radius:16px;
+  }
+  .account-card h2{font-size:20px}
+  .account-card .settings-panel{padding:12px}
+  .account-card .settings-panel button{font-size:14px}
+}
+body.light-mode .account-card .settings-panel textarea,
+body.light-mode .account-card .settings-panel input{
+  background:#fff;
+  color:#17233a;
+  border-color:#cbd6e8;
+}
