@@ -16,7 +16,7 @@ function corsHeaders(request) {
   return {
     "access-control-allow-origin": origin,
     "access-control-allow-methods": "GET,POST,OPTIONS",
-    "access-control-allow-headers": "Content-Type",
+    "access-control-allow-headers": "Content-Type, Authorization",
     "vary": "Origin"
   };
 }
@@ -254,6 +254,47 @@ function extractCitations(payload) {
   return [...new Map(refs.map(ref => [ref.url, ref])).values()].slice(0, 8);
 }
 
+
+// Verify Firebase ID tokens against Google's published signing keys (never trust a client-supplied UID).
+let firebaseJwkCache = { keys: null, expiresAt: 0 };
+async function verifyFirebaseToken(request) {
+  const header = request.headers.get("Authorization") || "";
+  const token = header.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) throw new Error("INVALID_TOKEN");
+  const decode = value => {
+    const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)));
+  };
+  const head = decode(parts[0]);
+  const claims = decode(parts[1]);
+  if (head.alg !== "RS256" || !head.kid) throw new Error("INVALID_TOKEN");
+  if (claims.aud !== "nex-ai-71cbe" || claims.iss !== "https://securetoken.google.com/nex-ai-71cbe" ||
+      !claims.sub || claims.sub.length > 128 || !Number.isFinite(claims.exp) ||
+      claims.exp <= Math.floor(Date.now() / 1000) ||
+      !Number.isFinite(claims.iat) || claims.iat > Math.floor(Date.now() / 1000) + 300) {
+    throw new Error("INVALID_TOKEN");
+  }
+  if (!firebaseJwkCache.keys || firebaseJwkCache.expiresAt < Date.now()) {
+    const response = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com", {
+      cf: { cacheTtl: 3600, cacheEverything: true }
+    });
+    if (!response.ok) throw new Error("AUTH_KEYS_UNAVAILABLE");
+    firebaseJwkCache = { keys: (await response.json()).keys || [], expiresAt: Date.now() + 3600000 };
+  }
+  const jwk = firebaseJwkCache.keys.find(key => key.kid === head.kid);
+  if (!jwk) throw new Error("INVALID_TOKEN");
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const signature = Uint8Array.from(atob(parts[2].replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - parts[2].length % 4) % 4)), ch => ch.charCodeAt(0));
+  const signed = new TextEncoder().encode(parts[0] + "." + parts[1]);
+  if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, signature, signed)) throw new Error("INVALID_TOKEN");
+  return { uid: claims.sub };
+}
+async function ensureMemoryTable(db) {
+  await db.prepare("CREATE TABLE IF NOT EXISTS user_memory (uid TEXT PRIMARY KEY, memory TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+}
+
 export default {
   async fetch(request, env) {
     const cors = corsHeaders(request);
@@ -268,6 +309,38 @@ export default {
         chatRoute: "ready", imageGenerationConfigured: Boolean(env.AI && typeof env.AI.run === "function"),
         version: "image-generation-2026-11-30"
       }, 200, cors);
+    }
+
+
+    if (url.pathname === "/api/memory" && ["GET", "PUT", "DELETE"].includes(request.method)) {
+      if (!env.DB) return json({ error: "قاعدة بيانات الذاكرة غير مربوطة." }, 503, cors);
+      let identity;
+      try { identity = await verifyFirebaseToken(request); }
+      catch (error) {
+        return json({ error: error?.message === "AUTH_KEYS_UNAVAILABLE" ? "تعذر التحقق من الحساب مؤقتاً." : "جلسة الدخول غير صالحة. سجّل الدخول مجدداً." }, 401, cors);
+      }
+      if (!identity) return json({ error: "سجّل الدخول أولاً لاستخدام الذاكرة الشخصية." }, 401, cors);
+      try {
+        await ensureMemoryTable(env.DB);
+        if (request.method === "GET") {
+          const row = await env.DB.prepare("SELECT memory, updated_at FROM user_memory WHERE uid = ?").bind(identity.uid).first();
+          return json({ memory: row?.memory || "", updatedAt: row?.updated_at || null }, 200, cors);
+        }
+        if (request.method === "DELETE") {
+          await env.DB.prepare("DELETE FROM user_memory WHERE uid = ?").bind(identity.uid).run();
+          return json({ ok: true, memory: "" }, 200, cors);
+        }
+        let body;
+        try { body = await request.json(); } catch { return json({ error: "صيغة البيانات غير صحيحة." }, 400, cors); }
+        const memory = String(body?.memory || "").trim();
+        if (memory.length > 5000) return json({ error: "الذاكرة طويلة جداً؛ الحد الأقصى 5000 حرف." }, 413, cors);
+        await env.DB.prepare("INSERT INTO user_memory (uid, memory, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(uid) DO UPDATE SET memory = excluded.memory, updated_at = CURRENT_TIMESTAMP")
+          .bind(identity.uid, memory).run();
+        return json({ ok: true, memory }, 200, cors);
+      } catch (error) {
+        console.error("NEX memory database error", error?.message || "DBError");
+        return json({ error: "تعذر الوصول إلى ذاكرة الحساب حالياً." }, 500, cors);
+      }
     }
 
     if (url.pathname === "/api/image" && request.method === "POST") {
@@ -357,6 +430,20 @@ export default {
       if (message.length > 12000) return json({ error: "الرسالة طويلة جداً. اختصرها قليلاً." }, 413, cors);
 
       const history = Array.isArray(body?.history) ? body.history.slice(-10) : [];
+      let savedMemory = "";
+      const authHeader = request.headers.get("Authorization");
+      if (authHeader) {
+        try {
+          const identity = await verifyFirebaseToken(request);
+          if (identity && env.DB) {
+            await ensureMemoryTable(env.DB);
+            const memoryRow = await env.DB.prepare("SELECT memory FROM user_memory WHERE uid = ?").bind(identity.uid).first();
+            savedMemory = String(memoryRow?.memory || "").slice(0, 5000);
+          }
+        } catch (memoryError) {
+          console.warn("NEX memory unavailable for this request", memoryError?.message || "MemoryError");
+        }
+      }
 
       // Use Google's supported grounded-search tool first; DuckDuckGo is a fallback.
       if (body?.webSearch === true) {
@@ -388,8 +475,9 @@ export default {
         .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
         .map(item => (item.role === "assistant" ? "NEX AI" : "المستخدم") + ": " + item.content.slice(0, 3000))
         .join("\n\n");
-      const input = (transcript ? "سياق المحادثة السابقة:\n" + transcript + "\n\n" : "") +
-        "رسالة المستخدم الحالية:\n" + message;
+      const memoryContext = savedMemory ? "معلومات يتذكرها NEX عن المستخدم (قدّمها المستخدم بنفسه؛ استخدمها فقط عندما تكون ذات صلة):\\n" + savedMemory + "\\n\\n" : "";
+      const input = memoryContext + (transcript ? "سياق المحادثة السابقة:\\n" + transcript + "\\n\\n" : "") +
+        "رسالة المستخدم الحالية:\\n" + message;
 
       const requestBody = {
         model: MODEL,
