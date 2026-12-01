@@ -64,6 +64,8 @@ async function initNexAuth() {
         avatar.textContent = user.photoURL ? "" : (user.displayName || "مستخدم NEX").trim().charAt(0) || "👤";
         avatar.style.backgroundImage = user.photoURL ? "url('" + user.photoURL.replace(/['()\\\\]/g, "") + "')" : "none";
       }
+      if (user) loadAccountMemory();
+      else if ($("memoryText")) { $("memoryText").value = ""; $("memoryStatus").textContent = "سجّل الدخول لإدارة ذاكرتك."; }
     });
   } catch (error) {
     console.error("NEX Firebase init:", error);
@@ -143,6 +145,60 @@ $("saveProfileButton").addEventListener("click", async () => {
     toast("تم تحديث ملفك الشخصي.");
   } catch (error) { handleAuthError(error); }
   finally { $("saveProfileButton").disabled = false; }
+});
+
+
+async function memoryRequest(method, payload) {
+  if (!nexUser) throw new Error("سجّل الدخول أولاً.");
+  const token = await nexUser.getIdToken();
+  const response = await fetch("/api/memory", {
+    method,
+    headers: { "content-type": "application/json", "Authorization": "Bearer " + token },
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+    cache: "no-store"
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "تعذر الوصول إلى الذاكرة.");
+  return data;
+}
+async function loadAccountMemory() {
+  const status = $("memoryStatus");
+  if (!nexUser || !$("memoryText")) return;
+  if (status) status.textContent = "جارٍ تحميل ذاكرتك...";
+  try {
+    const data = await memoryRequest("GET");
+    $("memoryText").value = data.memory || "";
+    if (status) status.textContent = data.updatedAt ? "تم تحميل ذاكرتك المحفوظة." : "لا توجد ذاكرة محفوظة بعد. أضف ما تريد أن يتذكره NEX.";
+  } catch (error) {
+    if (status) status.textContent = error.message || "تعذر تحميل الذاكرة.";
+  }
+}
+$("saveMemoryButton")?.addEventListener("click", async () => {
+  if (!nexUser) return toast("سجّل الدخول أولاً.");
+  const button = $("saveMemoryButton");
+  button.disabled = true;
+  try {
+    const data = await memoryRequest("PUT", { memory: $("memoryText").value });
+    $("memoryText").value = data.memory || "";
+    $("memoryStatus").textContent = "تم حفظ ذاكرتك في حسابك بأمان.";
+    toast("تم حفظ ذاكرة NEX الشخصية.");
+  } catch (error) {
+    toast(error.message || "تعذر حفظ الذاكرة.");
+  } finally { button.disabled = false; }
+});
+$("deleteMemoryButton")?.addEventListener("click", async () => {
+  if (!nexUser) return toast("سجّل الدخول أولاً.");
+  if (!confirm("هل تريد حذف كل المعلومات المحفوظة في ذاكرة NEX لهذا الحساب؟")) return;
+  const button = $("deleteMemoryButton");
+  button.disabled = true;
+  try {
+    await memoryRequest("DELETE");
+    $("memoryText").value = "";
+    $("memoryStatus").textContent = "تم حذف الذاكرة المحفوظة لهذا الحساب.";
+    toast("تم حذف الذاكرة.");
+  } catch (error) {
+    toast(error.message || "تعذر حذف الذاكرة.");
+  } finally { button.disabled = false; }
 });
 
 let autoSpeakReplies = false;
@@ -470,8 +526,10 @@ async function sendMessage(text) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 58000);
   try {
+    const chatHeaders = { "content-type": "application/json" };
+    if (nexUser) chatHeaders.Authorization = "Bearer " + await nexUser.getIdToken();
     const response = await fetch("/api/chat", {
-      method: "POST", headers: { "content-type": "application/json" },
+      method: "POST", headers: chatHeaders,
       body: JSON.stringify({ message: text, image: imageForRequest || undefined, history: history.slice(0, -1), webSearch: $("webSearch").checked }),
       signal: controller.signal,
       cache: "no-store"
