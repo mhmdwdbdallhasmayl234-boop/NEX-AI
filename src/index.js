@@ -282,8 +282,34 @@ export default {
       if (!prompt) return json({ error: "اكتب وصف الصورة أولاً." }, 400, cors);
       if (prompt.length > 900) return json({ error: "وصف الصورة طويل جداً. الحد الأقصى 900 حرف." }, 413, cors);
       try {
+        // Enhance the user's visual brief while preserving every requested subject and constraint.
+        let imagePrompt = prompt;
+        if (env.GEMINI_API_KEY) {
+          try {
+            const enhanceResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+              method: "POST",
+              headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+              body: JSON.stringify({
+                model: FAST_MODEL,
+                input: "حوّل وصف المستخدم إلى مطالبة بصرية احترافية مفصلة باللغة الإنجليزية لمحرك توليد الصور. التزم حرفياً بالموضوع الرئيسي والعناصر المطلوبة والعلاقات بينها. لا تستبدل أي عنصر ولا تخترع موضوعاً مختلفاً. أضف فقط تفاصيل نافعة عن التكوين، زاوية الكاميرا، الإضاءة، الخامات، الألوان والواقعية. إذا طلب المستخدم أسلوباً محدداً فحافظ عليه. لا تضف كتابة أو شعارات أو علامات مائية إلا إذا طلبها صراحة. أخرج المطالبة النهائية فقط دون شرح.\n\nوصف المستخدم:\n" + prompt,
+                system_instruction: "You are an expert image-prompt engineer. Preserve user intent exactly. Never omit or replace requested objects. Output only one concise, concrete image-generation prompt.",
+                store: false
+              }),
+              signal: AbortSignal.timeout(15000)
+            });
+            const enhancePayload = await enhanceResponse.json().catch(() => ({}));
+            const enhanced = extractOutput(enhancePayload);
+            if (enhanceResponse.ok && enhanced && enhanced.length <= 3000) {
+              imagePrompt = enhanced;
+            } else {
+              console.warn("NEX image prompt enhancement unavailable; using original prompt", enhanceResponse.status);
+            }
+          } catch (enhanceError) {
+            console.warn("NEX image prompt enhancement failed; using original prompt", enhanceError?.name || "EnhancementError");
+          }
+        }
         const result = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
-          prompt,
+          prompt: imagePrompt,
           steps: 4
         });
         if (!result?.image || typeof result.image !== "string") {
