@@ -88,6 +88,14 @@
           <button type="button" id="saveProfileButton" class="email-auth">حفظ الملف الشخصي</button>
         </div>
         <div class="settings-panel">
+          <h3>🧠 ذاكرة NEX الشخصية</h3>
+          <p>اكتب المعلومات التي تسمح لـ NEX بتذكرها، مثل اهتماماتك وأهدافك ومشاريعك. هذه الذاكرة خاصة بحسابك ويمكنك تعديلها أو حذفها.</p>
+          <label>ما الذي تريد أن يتذكره NEX؟<textarea id="memoryText" rows="5" maxlength="5000" placeholder="مثال: اسمي ...، أعمل على مشروع ...، أهتم بـ ..."></textarea></label>
+          <button type="button" id="saveMemoryButton" class="email-auth">حفظ الذاكرة</button>
+          <button type="button" id="deleteMemoryButton" class="logout-button">حذف الذاكرة</button>
+          <small id="memoryStatus">الذاكرة لا تُحفظ إلا بعد ضغطك على زر الحفظ.</small>
+        </div>
+        <div class="settings-panel">
           <h3>⚙️ إعدادات NEX AI</h3>
           <label class="setting-row"><span>الردود الصوتية التلقائية</span><input type="checkbox" id="profileVoiceSetting"></label>
           <label class="setting-row"><span>الوضع الفاتح</span><input type="checkbox" id="profileLightSetting"></label>
