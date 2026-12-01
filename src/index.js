@@ -306,7 +306,7 @@ export default {
         ok: true, app: "NEX AI", model: MODEL, api: "interactions",
         apiKeyConfigured: Boolean(env.GEMINI_API_KEY),
         openRouterConfigured: Boolean(env.OPENROUTER_API_KEY),
-        chatRoute: "ready", imageGenerationConfigured: Boolean(env.AI && typeof env.AI.run === "function"),
+        chatRoute: "ready", imageGenerationConfigured: Boolean(env.AI && typeof env.AI.run === "function"), memoryDatabaseConfigured: Boolean(env.DB),
         version: "image-generation-2026-11-30"
       }, 200, cors);
     }
@@ -475,7 +475,7 @@ export default {
         .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
         .map(item => (item.role === "assistant" ? "NEX AI" : "المستخدم") + ": " + item.content.slice(0, 3000))
         .join("\n\n");
-      const memoryContext = savedMemory ? "معلومات يتذكرها NEX عن المستخدم (قدّمها المستخدم بنفسه؛ استخدمها فقط عندما تكون ذات صلة):\\n" + savedMemory + "\\n\\n" : "";
+      const memoryContext = savedMemory ? "معلومات يتذكرها NEX عن المستخدم (قدّمها المستخدم بنفسه؛ استخدمها فقط عندما تكون ذات صلة):\n" + savedMemory + "\n\n" : "";
       const input = memoryContext + (transcript ? "سياق المحادثة السابقة:\\n" + transcript + "\\n\\n" : "") +
         "رسالة المستخدم الحالية:\\n" + message;
 
