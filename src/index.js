@@ -368,7 +368,7 @@ async function getFcmAccessToken(env) {
     exp: now + 3600
   }));
   const unsigned = header + "." + claim;
-  const pem = account.private_key.replace("-----BEGIN PRIVATE KEY-----", "").replace("-----END PRIVATE KEY-----", "").split(" ").join("").split("\\n").join("").split("\\r").join("");
+  const pem = account.private_key.replace("-----BEGIN PRIVATE KEY-----", "").replace("-----END PRIVATE KEY-----", "").replace(/\\s/g, "");
   const binary = atob(pem);
   const keyBytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
   const key = await crypto.subtle.importKey("pkcs8", keyBytes, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
