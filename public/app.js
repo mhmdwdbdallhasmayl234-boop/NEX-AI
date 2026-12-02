@@ -505,6 +505,7 @@ function setBusy(value) {
   $("sendButton").querySelector("span").textContent = "إرسال";
 }
 let imageGenerationMode = false;
+let imageEditMode = false;
 const DAILY_IMAGE_LIMIT = 3;
 function imageUsageKey() {
   // Reset at Sudan local midnight; separate counters for signed-in users on this browser.
@@ -523,16 +524,138 @@ function getDailyImageCount() {
 }
 function setImageGenerationMode(enabled) {
   imageGenerationMode = !!enabled;
+  if (imageGenerationMode) setImageEditMode(false);
   const button = $("imageModeButton");
   if (!button) return;
   button.classList.toggle("active", imageGenerationMode);
   button.setAttribute("aria-pressed", String(imageGenerationMode));
-  button.textContent = imageGenerationMode ? "✕ إلغاء الصور" : "🎨 إنشاء صورة";
+  button.textContent = imageGenerationMode ? "✕ إلغاء الإنشاء" : "🎨 إنشاء صورة";
   input.placeholder = imageGenerationMode
     ? "صف الصورة التي تريد من NEX إنشاءها..."
+    : imageEditMode ? "اكتب التعديل المطلوب على الصورة..."
     : "اكتب رسالتك إلى NEX AI...";
   if (imageGenerationMode) $("webSearch").checked = false;
 }
+function setImageEditMode(enabled) {
+  imageEditMode = !!enabled;
+  if (imageEditMode) setImageGenerationMode(false);
+  const button = $("imageEditModeButton");
+  if (!button) return;
+  button.classList.toggle("active", imageEditMode);
+  button.setAttribute("aria-pressed", String(imageEditMode));
+  button.textContent = imageEditMode ? "✕ إلغاء التعديل" : "🪄 تعديل صورة";
+  input.placeholder = imageEditMode
+    ? "اكتب التعديل المطلوب، وأرفق صورة أولاً..."
+    : imageGenerationMode ? "صف الصورة التي تريد من NEX إنشاءها..." : "اكتب رسالتك إلى NEX AI...";
+}
+async function prepareImageForEditing(dataUrl) {
+  const source = new Image();
+  await new Promise((resolve, reject) => {
+    source.onload = resolve;
+    source.onerror = () => reject(new Error("تعذر تجهيز الصورة للتعديل."));
+    source.src = dataUrl;
+  });
+  const scale = Math.min(1, 512 / Math.max(source.naturalWidth, source.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(source.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(source.naturalHeight * scale));
+  canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.82));
+  if (!blob) throw new Error("تعذر ضغط الصورة قبل التعديل.");
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("تعذر قراءة الصورة بعد تجهيزها."));
+    reader.readAsDataURL(blob);
+  });
+}
+async function sendImageEdit(prompt, sourceImage) {
+  prompt = String(prompt || "").trim();
+  if (!sourceImage) { toast("أرفق الصورة التي تريد تعديلها أولاً."); $("imageInput").click(); return; }
+  if (!prompt) { toast("اكتب التعديل الذي تريده على الصورة."); input.focus(); return; }
+  if (prompt.length > 900) { toast("اختصر وصف التعديل إلى 900 حرف."); return; }
+  const used = getDailyImageCount();
+  if (used >= DAILY_IMAGE_LIMIT) { toast("استخدمت الصور المجانية الثلاث لهذا اليوم. تتجدد الحصة يومياً."); return; }
+  addMessage("user", "🪄 تعديل صورة: " + prompt);
+  history.push({ role: "user", content: "🪄 تعديل صورة: " + prompt });
+  persistConversation();
+  input.value = ""; input.style.height = "auto"; setBusy(true);
+  const pending = addMessage("assistant", "NEX يعدّل صورتك الآن...");
+  pending.querySelector(".bubble").classList.add("typing");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 120000);
+  try {
+    const image = await prepareImageForEditing(sourceImage);
+    const response = await fetch("/api/image/edit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ prompt, image }),
+      signal: controller.signal,
+      cache: "no-store"
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "تعذر تعديل الصورة.");
+    if (typeof data.image !== "string" || !data.image) throw new Error("لم تصل الصورة المعدّلة.");
+    const bubble = pending.querySelector(".bubble");
+    bubble.textContent = "تم تعديل الصورة بنجاح ✨";
+    bubble.classList.remove("typing");
+    const imageElement = document.createElement("img");
+    imageElement.className = "generated-image";
+    imageElement.alt = "الصورة بعد تعديلها بواسطة NEX AI";
+    imageElement.loading = "lazy";
+    imageElement.src = "data:" + (data.mimeType || "image/jpeg") + ";base64," + data.image;
+    bubble.appendChild(imageElement);
+    const download = document.createElement("button");
+    download.type = "button";
+    download.className = "generated-image-download";
+    download.textContent = "📲 حفظ الصورة في الهاتف";
+    download.addEventListener("click", async () => {
+      try {
+        const raw = atob(data.image);
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        const file = new File([bytes], "NEX-AI-edited-" + Date.now() + ".jpg", { type: data.mimeType || "image/jpeg" });
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: "صورة معدّلة من NEX AI" });
+          toast("اختر المعرض أو الصور لحفظها.");
+        } else {
+          const url = URL.createObjectURL(file);
+          const link = document.createElement("a");
+          link.href = url; link.download = file.name;
+          document.body.appendChild(link); link.click(); link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+          toast("تم تنزيل الصورة المعدّلة.");
+        }
+      } catch (error) {
+        if (error?.name !== "AbortError") toast("تعذر حفظ الصورة. حاول التنزيل من Chrome.");
+      }
+    });
+    bubble.appendChild(download);
+    localStorage.setItem(imageUsageKey(), String(used + 1));
+    const remaining = DAILY_IMAGE_LIMIT - used - 1;
+    const note = document.createElement("small");
+    note.className = "image-quota-note";
+    note.textContent = "المتبقي اليوم: " + remaining + " من " + DAILY_IMAGE_LIMIT + " عمليات صور مجانية.";
+    bubble.appendChild(note);
+    history.push({ role: "assistant", content: "تم تعديل الصورة بنجاح. التعديل: " + prompt });
+    persistConversation();
+    clearSelectedImage();
+    toast("تم تعديل الصورة. المتبقي اليوم: " + remaining);
+  } catch (error) {
+    const message = error.name === "AbortError" ? "استغرق تعديل الصورة وقتاً طويلاً. حاول مرة أخرى." : (error.message || "تعذر تعديل الصورة.");
+    const bubble = pending.querySelector(".bubble");
+    bubble.textContent = "تعذر تعديل الصورة: " + message;
+    bubble.classList.remove("typing");
+    bubble.style.borderColor = "#a85b68";
+    toast(message);
+    history.pop(); persistConversation();
+  } finally {
+    clearTimeout(timer);
+    setBusy(false);
+    input.focus();
+  }
+}
+
 async function sendImageGeneration(prompt) {
   prompt = String(prompt || "").trim();
   if (!prompt) { toast("اكتب وصف الصورة أولاً."); input.focus(); return; }
@@ -810,6 +933,10 @@ window.addEventListener("pageshow", () => {
 async function sendMessage(text) {
   text = String(text || "").trim();
   const imageForRequest = selectedImageData;
+  if (imageEditMode) {
+    if (busy) return;
+    return sendImageEdit(text, imageForRequest);
+  }
   if (imageGenerationMode && !imageForRequest) {
     if (busy) return;
     return sendImageGeneration(text);
@@ -896,6 +1023,7 @@ function clearSelectedImage() {
   $("imageName").textContent = "";
 }
 $("imageModeButton").addEventListener("click", () => setImageGenerationMode(!imageGenerationMode));
+$("imageEditModeButton").addEventListener("click", () => setImageEditMode(!imageEditMode));
 $("attachButton").addEventListener("click", () => $("imageInput").click());
 $("imageInput").addEventListener("change", () => {
   const file = $("imageInput").files?.[0];
