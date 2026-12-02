@@ -473,7 +473,7 @@ export default {
 
       const transcript = history
         .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
-        .map(item => (item.role === "assistant" ? "NEX AI" : "المستخدم") + ": " + item.content.slice(0, 3000))
+        .map(item => (item.role === "assistant" ? "NEX AI" : "المستخدم") + ": " + item.content.slice(0, 1800))
         .join("\n\n");
       const memoryContext = savedMemory ? "معلومات يتذكرها NEX عن المستخدم (قدّمها المستخدم بنفسه؛ استخدمها فقط عندما تكون ذات صلة):\n" + savedMemory + "\n\n" : "";
       const input = memoryContext + (transcript ? "سياق المحادثة السابقة:\\n" + transcript + "\\n\\n" : "") +
