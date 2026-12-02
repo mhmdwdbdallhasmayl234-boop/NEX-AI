@@ -2,7 +2,7 @@ const $ = (id) => document.getElementById(id);
 const form = $("chatForm"), input = $("messageInput"), messagesEl = $("messages");
 let history = [];
 let busy = false;
-let queuedChatMessages = [];
+let activeRequestCount = 0;
 const STORAGE_KEY = 'nex_ai_conversations_v1';
 let conversations = [];
 let activeConversationId = null;
@@ -499,14 +499,10 @@ function addMessage(role, text, citations = []) {
   return row;
 }
 function setBusy(value) {
-  busy = value;
+  activeRequestCount = Math.max(0, activeRequestCount + (value ? 1 : -1));
+  busy = activeRequestCount > 0;
   $("sendButton").disabled = false;
-  $("sendButton").querySelector("span").textContent = value ? "إرسال التالي" : "إرسال";
-}
-function processNextQueuedChatMessage() {
-  if (busy || !queuedChatMessages.length) return;
-  const nextMessage = queuedChatMessages.shift();
-  setTimeout(() => sendMessage(nextMessage), 0);
+  $("sendButton").querySelector("span").textContent = "إرسال";
 }
 let imageGenerationMode = false;
 const DAILY_IMAGE_LIMIT = 3;
@@ -819,17 +815,6 @@ async function sendMessage(text) {
     return sendImageGeneration(text);
   }
   if (!text && !imageForRequest) return;
-  if (busy) {
-    if (imageForRequest) {
-      toast("أكمل الرد الحالي أولاً، ثم أرسل الصورة.");
-      return;
-    }
-    queuedChatMessages.push(text);
-    input.value = "";
-    input.style.height = "auto";
-    toast("تمت إضافة رسالتك إلى قائمة الإرسال، وسيرد NEX عليها بعد الرد الحالي.");
-    return;
-  }
   if (!imageForRequest && text) {
     const reminderIntent = parseNexReminderRequest(text);
     if (reminderIntent) {
@@ -846,7 +831,7 @@ async function sendMessage(text) {
       } catch (error) {
         pendingReminder.querySelector(".bubble").textContent = "تعذر ضبط التذكير: " + (error.message || "حاول مجدداً.");
         toast(error.message || "تعذر ضبط التذكير.");
-      } finally { setBusy(false); input.focus(); processNextQueuedChatMessage(); }
+      } finally { setBusy(false); input.focus(); }
       return;
     }
   }
@@ -857,12 +842,51 @@ async function sendMessage(text) {
   input.value = ""; input.style.height = "auto"; setBusy(true);
   const pending = addMessage("assistant", "NEX يفكر...");
   pending.querySelector(".bubble").classList.add("typing");
+  const conversationId = activeConversationId;
+  const chatHistory = history.slice(0, -1);
   try {
+    // Keep the normal chat bubble while the durable job runs.
+    // If the user leaves, the Worker finishes and sends the push notification.
+    if (nexUser) {
+      let jobId = null;
+      try {
+        const backgroundImage = imageForRequest ? await compressBackgroundImage(imageForRequest) : null;
+        jobId = await createBackgroundChatJob(text || visibleUserText, chatHistory, {
+          image: backgroundImage,
+          webSearch: !imageForRequest && $("webSearch").checked
+        });
+      } catch (jobCreateError) {
+        console.warn("NEX background job unavailable; using direct chat:", jobCreateError?.message || jobCreateError);
+      }
+      if (jobId) {
+        rememberPendingChatJob({ id: jobId, conversationId, createdAt: Date.now() });
+        if (imageForRequest) clearSelectedImage();
+        const answer = await waitForBackgroundChatJob(jobId, value => {
+          const bubble = pending.querySelector(".bubble");
+          bubble.textContent = value;
+          bubble.classList.remove("typing");
+          addCopyButton(bubble, value);
+          addSpeakButton(bubble, value);
+          if (activeConversationId === conversationId) {
+            history.push({ role: "assistant", content: value, jobId });
+            persistConversation();
+          } else {
+            const item = conversations.find(x => x.id === conversationId);
+            if (item && !item.messages.some(m => m.role === "assistant" && m.jobId === jobId)) {
+              item.messages.push({ role: "assistant", content: value, jobId });
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations));
+            }
+          }
+        });
+        if (answer && autoSpeakReplies) speakReply(answer);
+        return;
+      }
+    }
     const chatHeaders = { "content-type": "application/json" };
     if (nexUser) chatHeaders.Authorization = "Bearer " + await nexUser.getIdToken();
     const response = await fetch("/api/chat", {
       method: "POST", headers: chatHeaders,
-      body: JSON.stringify({ message: text, image: imageForRequest || undefined, history: history.slice(0, -1), webSearch: $("webSearch").checked }),
+      body: JSON.stringify({ message: text, image: imageForRequest || undefined, history: chatHistory, webSearch: $("webSearch").checked }),
       cache: "no-store"
     });
     const data = await response.json().catch(() => ({}));
@@ -896,7 +920,7 @@ async function sendMessage(text) {
     bubble.style.borderColor = "#a85b68";
     toast(message);
     history.pop(); persistConversation();
-  } finally { clearTimeout(timer); setBusy(false); input.focus(); processNextQueuedChatMessage(); }
+  } finally { clearTimeout(timer); setBusy(false); input.focus(); }
 }
 
 function clearSelectedImage() {
