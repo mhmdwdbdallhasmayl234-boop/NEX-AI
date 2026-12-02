@@ -43,6 +43,24 @@ async function initNexAuth() {
       throw new Error("لم يتم تحميل Firebase App/Auth SDK من Google CDN.");
     }
     if (!window.firebase.apps.length) window.firebase.initializeApp(firebaseConfig);
+    // Show push notifications even while NEX is open in the foreground.
+    if (window.firebase.messaging && !window.__nexForegroundPushHandler) {
+      const messaging = window.firebase.messaging();
+      messaging.onMessage(async payload => {
+        try {
+          const registration = await navigator.serviceWorker.ready;
+          await registration.showNotification(payload?.notification?.title || "NEX AI", {
+            body: payload?.notification?.body || "لديك تحديث جديد من NEX AI.",
+            icon: "/icons/nex-icon.svg",
+            badge: "/icons/nex-icon.svg",
+            data: { url: payload?.data?.url || "/" }
+          });
+        } catch (error) {
+          console.error("NEX foreground notification failed:", error?.message || "NotificationError");
+        }
+      });
+      window.__nexForegroundPushHandler = true;
+    }
     nexAuth = window.firebase.auth();
     nexAuth.getRedirectResult().catch(handleAuthError);
     nexAuth.onAuthStateChanged(user => {
