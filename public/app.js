@@ -702,13 +702,21 @@ async function getBackgroundChatJob(id) {
   return data;
 }
 async function waitForBackgroundChatJob(id, onComplete) {
+  let lastError = null;
   for (let attempt = 0; attempt < 90; attempt++) {
     await new Promise(resolve => setTimeout(resolve, 4000));
     if (!nexUser) return null;
-    const job = await getBackgroundChatJob(id);
-    if (job.status === "completed" && job.answer) { forgetPendingChatJob(id); onComplete(job.answer); return job.answer; }
-    if (job.status === "failed") { forgetPendingChatJob(id); throw new Error(job.error || "تعذر إكمال الرد."); }
+    try {
+      const job = await getBackgroundChatJob(id);
+      lastError = null;
+      if (job.status === "completed" && job.answer) { forgetPendingChatJob(id); onComplete(job.answer); return job.answer; }
+      if (job.status === "failed") { forgetPendingChatJob(id); throw new Error(job.error || "تعذر إكمال الرد."); }
+    } catch (error) {
+      if (error.message && /تعذر إكمال الرد/.test(error.message)) throw error;
+      lastError = error;
+    }
   }
+  if (lastError) console.warn("NEX background job is still pending; it will resume later.", lastError.message);
   return null;
 }
 async function resumePendingChatJobs() {
