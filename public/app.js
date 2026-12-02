@@ -631,7 +631,7 @@ async function sendImageGeneration(prompt) {
 
 function parseNexReminderRequest(text) {
   const normalized = String(text || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).trim();
-  const match = normalized.match(/(?:ذكرني|فكرني|ذكّرني|لا تنس(?:ى|يني)? تذكرني)\s+(?:من فضلك\s+)?بعد\s+(\\d+)\s*(دقيقة|دقائق|دقيقه|دقايق|ساعة|ساعات|ساعه|يوم|أيام|ايام)/i);
+  const match = normalized.match(/(?:ذكرني|فكرني|ذكّرني|لا تنس(?:ى|يني)? تذكرني)\s+(?:من فضلك\s+)?بعد\s+(\d+)\s*(دقيقة|دقائق|دقيقه|دقايق|ساعة|ساعات|ساعه|يوم|أيام|ايام)/i);
   if (!match) return null;
   const amount = Number(match[1]);
   const unit = match[2];
