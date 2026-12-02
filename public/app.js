@@ -681,12 +681,59 @@ function rememberPendingChatJob(job) {
 function forgetPendingChatJob(id) {
   savePendingChatJobs(readPendingChatJobs().filter(item => item.id !== id));
 }
-async function createBackgroundChatJob(message, chatHistory) {
+async function compressBackgroundImage(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = async () => {
+      try {
+        let width = image.naturalWidth, height = image.naturalHeight;
+        const scale = Math.min(1, 1200 / Math.max(width, height));
+        width = Math.max(1, Math.round(width * scale));
+        height = Math.max(1, Math.round(height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = width; canvas.height = height;
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0, width, height);
+        let blob = null;
+        for (const quality of [0.78, 0.68, 0.58, 0.48]) {
+          blob = await new Promise(done => canvas.toBlob(done, "image/jpeg", quality));
+          if (blob && blob.size <= 650 * 1024) break;
+        }
+        if (!blob || blob.size > 720 * 1024) {
+          const smaller = document.createElement("canvas");
+          smaller.width = Math.round(width * 0.75); smaller.height = Math.round(height * 0.75);
+          smaller.getContext("2d").drawImage(canvas, 0, 0, smaller.width, smaller.height);
+          blob = await new Promise(done => smaller.toBlob(done, "image/jpeg", 0.55));
+        }
+        if (!blob || blob.size > 720 * 1024) return reject(new Error("حجم الصورة ما زال كبيراً. اختر صورة أصغر."));
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("تعذر تجهيز الصورة للإرسال."));
+        reader.readAsDataURL(blob);
+      } catch (error) { reject(error); }
+    };
+    image.onerror = () => reject(new Error("تعذر قراءة الصورة المرفقة."));
+    image.src = dataUrl;
+  });
+}
+function formatBackgroundJobAnswer(job) {
+  let answer = String(job?.answer || "");
+  const citations = Array.isArray(job?.citations) ? job.citations : [];
+  if (citations.length) {
+    answer += "\n\nالمصادر:";
+    citations.slice(0, 8).forEach((item, index) => {
+      const url = String(item?.url || "");
+      if (/^https?:\/\//i.test(url)) answer += "\n" + (index + 1) + ". " + String(item.title || url) + " — " + url;
+    });
+  }
+  return answer;
+}
+async function createBackgroundChatJob(message, chatHistory, options = {}) {
   if (!nexUser) throw new Error("سجّل الدخول لاستخدام الردود في الخلفية.");
   const response = await fetch("/api/chat/jobs", {
     method: "POST",
     headers: { "content-type": "application/json", "Authorization": "Bearer " + await nexUser.getIdToken() },
-    body: JSON.stringify({ message, history: chatHistory.slice(-10) }),
+    body: JSON.stringify({ message, history: chatHistory.slice(-10), image: options.image || undefined, webSearch: options.webSearch === true }),
     cache: "no-store"
   });
   const data = await response.json().catch(() => ({}));
@@ -709,7 +756,7 @@ async function waitForBackgroundChatJob(id, onComplete) {
     try {
       const job = await getBackgroundChatJob(id);
       lastError = null;
-      if (job.status === "completed" && job.answer) { forgetPendingChatJob(id); onComplete(job.answer); return job.answer; }
+      if (job.status === "completed" && job.answer) { const answer = formatBackgroundJobAnswer(job); forgetPendingChatJob(id); onComplete(answer); return answer; }
       if (job.status === "failed") { forgetPendingChatJob(id); throw new Error(job.error || "تعذر إكمال الرد."); }
     } catch (error) {
       if (error.message && /تعذر إكمال الرد/.test(error.message)) throw error;
@@ -728,7 +775,7 @@ async function resumePendingChatJobs() {
       if (status.status === "completed" && status.answer) {
         const conversation = conversations.find(item => item.id === job.conversationId);
         if (conversation && !conversation.messages.some(m => m.role === "assistant" && m.jobId === job.id)) {
-          conversation.messages.push({ role: "assistant", content: status.answer, jobId: job.id });
+          conversation.messages.push({ role: "assistant", content: formatBackgroundJobAnswer(status), jobId: job.id });
           conversation.updatedAt = Date.now();
           localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations));
           if (activeConversationId === job.conversationId) openConversation(job.conversationId);
@@ -787,11 +834,16 @@ async function sendMessage(text) {
   const pending = addMessage("assistant", "NEX يفكر...");
   pending.querySelector(".bubble").classList.add("typing");
   try {
-    if (!imageForRequest && !$("webSearch").checked && nexUser) {
+    if (nexUser) {
       const conversationId = activeConversationId;
-      const jobId = await createBackgroundChatJob(text, history.slice(0, -1));
+      const backgroundImage = imageForRequest ? await compressBackgroundImage(imageForRequest) : null;
+      const jobId = await createBackgroundChatJob(text || visibleUserText, history.slice(0, -1), {
+        image: backgroundImage,
+        webSearch: !imageForRequest && $("webSearch").checked
+      });
       rememberPendingChatJob({ id: jobId, conversationId, createdAt: Date.now() });
-      pending.querySelector(".bubble").textContent = "تم استلام سؤالك. سيواصل NEX العمل حتى لو أغلقت التطبيق، وسنرسل لك إشعاراً عند اكتمال الرد. ⏳";
+      if (imageForRequest) clearSelectedImage();
+      pending.querySelector(".bubble").textContent = "تم استلام طلبك. سيواصل NEX العمل حتى لو أغلقت التطبيق، وسنرسل لك إشعاراً عند اكتمال الرد. ⏳";
       pending.querySelector(".bubble").classList.remove("typing");
       const answer = await waitForBackgroundChatJob(jobId, value => {
         pending.querySelector(".bubble").textContent = value;
