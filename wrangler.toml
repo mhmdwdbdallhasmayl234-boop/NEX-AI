@@ -13,3 +13,8 @@ enabled = true
 
 [ai]
 binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nex-db"
+database_id = "0be0de9b-5106-449f-b58e-b7f2767b6264"
