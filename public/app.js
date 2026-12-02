@@ -43,21 +43,14 @@ async function initNexAuth() {
       throw new Error("لم يتم تحميل Firebase App/Auth SDK من Google CDN.");
     }
     if (!window.firebase.apps.length) window.firebase.initializeApp(firebaseConfig);
-    // Show push notifications even while NEX is open in the foreground.
+    // When NEX is already open, keep push updates inside the app.
+    // Do not create a system notification that interrupts an active chat.
     if (window.firebase.messaging && !window.__nexForegroundPushHandler) {
       const messaging = window.firebase.messaging();
-      messaging.onMessage(async payload => {
-        try {
-          const registration = await navigator.serviceWorker.ready;
-          await registration.showNotification(payload?.notification?.title || "NEX AI", {
-            body: payload?.notification?.body || "لديك تحديث جديد من NEX AI.",
-            icon: "/icons/nex-icon.svg",
-            badge: "/icons/nex-icon.svg",
-            data: { url: payload?.data?.url || "/" }
-          });
-        } catch (error) {
-          console.error("NEX foreground notification failed:", error?.message || "NotificationError");
-        }
+      messaging.onMessage(payload => {
+        if (document.visibilityState !== "visible") return;
+        const body = payload?.notification?.body || "لديك تحديث جديد من NEX AI.";
+        if (typeof toast === "function") toast(body);
       });
       window.__nexForegroundPushHandler = true;
     }
