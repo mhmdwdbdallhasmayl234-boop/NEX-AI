@@ -631,14 +631,14 @@ async function sendImageGeneration(prompt) {
 
 function parseNexReminderRequest(text) {
   const normalized = String(text || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).trim();
-  const match = normalized.match(/(?:ذكرني|فكرني|ذكّرني|لا تنس(?:ى|يني)? تذكرني)\\s+(?:من فضلك\\s+)?بعد\\s+(\\d+)\\s*(دقيقة|دقائق|دقيقه|دقايق|ساعة|ساعات|ساعه|يوم|أيام|ايام)/i);
+  const match = normalized.match(/(?:ذكرني|فكرني|ذكّرني|لا تنس(?:ى|يني)? تذكرني)\s+(?:من فضلك\s+)?بعد\s+(\\d+)\s*(دقيقة|دقائق|دقيقه|دقايق|ساعة|ساعات|ساعه|يوم|أيام|ايام)/i);
   if (!match) return null;
   const amount = Number(match[1]);
   const unit = match[2];
   const multiplier = /دقيق/.test(unit) ? 1 : /ساع/.test(unit) ? 60 : 1440;
   const delayMinutes = amount * multiplier;
   if (!Number.isSafeInteger(delayMinutes) || delayMinutes < 1 || delayMinutes > 43200) return { error: "يمكن ضبط التذكير لمدة من دقيقة واحدة إلى 30 يوماً." };
-  const reminderText = normalized.slice(match.index + match[0].length).replace(/^\\s*(?:ب|ل|عن)?\\s*/, "").trim() || "التذكير الذي طلبته";
+  const reminderText = normalized.slice(match.index + match[0].length).replace(/^\s*(?:ب|ل|عن)?\s*/, "").trim() || "التذكير الذي طلبته";
   return { delayMinutes, message: reminderText.slice(0, 300) };
 }
 
@@ -657,7 +657,7 @@ async function createNexReminder(text) {
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || "تعذر حفظ التذكير.");
   const when = new Date(result.dueAt * 1000).toLocaleString("ar", { dateStyle: "medium", timeStyle: "short" });
-  return "تم ضبط تذكيرك بنجاح 🔔\\n" + parsed.message + "\\nالموعد: " + when;
+  return "تم ضبط تذكيرك بنجاح 🔔\n" + parsed.message + "\nالموعد: " + when;
 }
 
 async function sendMessage(text) {
