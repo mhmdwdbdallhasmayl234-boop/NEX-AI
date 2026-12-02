@@ -798,6 +798,19 @@ async function resumePendingChatJobs() {
   }
 }
 
+// Recover completed replies when a mobile app returns from background.
+let nexLastRecoveryAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !nexUser) return;
+  const now = Date.now();
+  if (now - nexLastRecoveryAt < 2500) return;
+  nexLastRecoveryAt = now;
+  resumePendingChatJobs();
+});
+window.addEventListener("pageshow", () => {
+  if (nexUser) resumePendingChatJobs();
+});
+
 async function sendMessage(text) {
   text = String(text || "").trim();
   const imageForRequest = selectedImageData;
@@ -850,7 +863,7 @@ async function sendMessage(text) {
         addCopyButton(pending.querySelector(".bubble"), value);
         addSpeakButton(pending.querySelector(".bubble"), value);
         if (activeConversationId === conversationId) {
-          history.push({ role: "assistant", content: value });
+          history.push({ role: "assistant", content: value, jobId });
           persistConversation();
         } else {
           const item = conversations.find(x => x.id === conversationId);
