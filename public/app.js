@@ -123,6 +123,38 @@ $("logoutButton").addEventListener("click", async () => {
   catch (error) { handleAuthError(error); }
 });
 
+async function enableNexNotifications() {
+  if (!nexUser) return toast("سجّل الدخول أولاً لتفعيل الإشعارات.");
+  if (!("Notification" in window) || !("serviceWorker" in navigator)) return toast("الإشعارات غير مدعومة في هذا المتصفح.");
+  if (!window.firebase?.messaging) return toast("خدمة الإشعارات لم تُحمّل. حدّث التطبيق وحاول مجدداً.");
+  const button = $("enableNotificationsButton");
+  try {
+    if (button) { button.disabled = true; button.textContent = "جارٍ التفعيل..."; }
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") throw new Error("لم تسمح بإرسال الإشعارات.");
+    const registration = await navigator.serviceWorker.ready;
+    const messaging = window.firebase.messaging();
+    const token = await messaging.getToken({ vapidKey: "BMhefmdABSqCiRD99AK8r61Ud21EK_37oRzLKg0o-ut-EeO0FPdTYCgbXjWpclWkntzfyfcojJMQFJjlCJR1DVo", serviceWorkerRegistration: registration });
+    if (!token) throw new Error("لم يتم إنشاء رمز الإشعارات. تحقق من إعداد Firebase.");
+    const idToken = await nexUser.getIdToken();
+    const response = await fetch("/api/push/register", {
+      method: "POST",
+      headers: { "content-type": "application/json", "Authorization": "Bearer " + idToken },
+      body: JSON.stringify({ token }), cache: "no-store"
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || "تعذر حفظ إعداد الإشعارات.");
+    if (button) button.textContent = "✓ الإشعارات مفعّلة";
+    toast("تم تسجيل جهازك لاستقبال إشعارات NEX.");
+  } catch (error) {
+    if (button) button.textContent = "🔔 تفعيل إشعارات NEX";
+    toast(error.message || "تعذر تفعيل الإشعارات.");
+  } finally {
+    if (button && button.textContent !== "✓ الإشعارات مفعّلة") button.disabled = false;
+  }
+}
+$("enableNotificationsButton")?.addEventListener("click", enableNexNotifications);
+
 $("saveProfileButton").addEventListener("click", async () => {
   if (!nexUser) return toast("سجّل الدخول أولاً.");
   const displayName = $("profileNameInput").value.trim();
