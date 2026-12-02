@@ -155,6 +155,30 @@ async function enableNexNotifications() {
 }
 $("enableNotificationsButton")?.addEventListener("click", enableNexNotifications);
 
+async function testNexNotifications() {
+  if (!nexUser) return toast("سجّل الدخول أولاً.");
+  const button = $("testNotificationsButton");
+  try {
+    if (button) { button.disabled = true; button.textContent = "جارٍ إرسال الإشعار..."; }
+    const idToken = await nexUser.getIdToken();
+    const response = await fetch("/api/push/test", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + idToken },
+      cache: "no-store"
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.ok) throw new Error(result.error || "لم يصل إشعار الاختبار.");
+    toast("تم إرسال الإشعار التجريبي. تحقق من إشعارات هاتفك.");
+    if (button) button.textContent = "✓ تم إرسال الاختبار";
+  } catch (error) {
+    toast(error.message || "تعذر إرسال إشعار الاختبار.");
+    if (button) button.textContent = "إعادة اختبار الإشعارات";
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+$("testNotificationsButton")?.addEventListener("click", testNexNotifications);
+
 $("saveProfileButton").addEventListener("click", async () => {
   if (!nexUser) return toast("سجّل الدخول أولاً.");
   const displayName = $("profileNameInput").value.trim();
