@@ -847,35 +847,6 @@ async function sendMessage(text) {
   const pending = addMessage("assistant", "NEX يفكر...");
   pending.querySelector(".bubble").classList.add("typing");
   try {
-    if (nexUser) {
-      const conversationId = activeConversationId;
-      const backgroundImage = imageForRequest ? await compressBackgroundImage(imageForRequest) : null;
-      const jobId = await createBackgroundChatJob(text || visibleUserText, history.slice(0, -1), {
-        image: backgroundImage,
-        webSearch: !imageForRequest && $("webSearch").checked
-      });
-      rememberPendingChatJob({ id: jobId, conversationId, createdAt: Date.now() });
-      if (imageForRequest) clearSelectedImage();
-      pending.querySelector(".bubble").textContent = "تم استلام طلبك. سيواصل NEX العمل حتى لو أغلقت التطبيق، وسنرسل لك إشعاراً عند اكتمال الرد. ⏳";
-      pending.querySelector(".bubble").classList.remove("typing");
-      const answer = await waitForBackgroundChatJob(jobId, value => {
-        pending.querySelector(".bubble").textContent = value;
-        addCopyButton(pending.querySelector(".bubble"), value);
-        addSpeakButton(pending.querySelector(".bubble"), value);
-        if (activeConversationId === conversationId) {
-          history.push({ role: "assistant", content: value, jobId });
-          persistConversation();
-        } else {
-          const item = conversations.find(x => x.id === conversationId);
-          if (item) { item.messages.push({ role: "assistant", content: value, jobId }); localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations)); }
-        }
-      });
-      if (answer) {
-        pending.querySelector(".bubble").classList.remove("typing");
-        if (autoSpeakReplies) speakReply(answer);
-      }
-      return;
-    }
     const chatHeaders = { "content-type": "application/json" };
     if (nexUser) chatHeaders.Authorization = "Bearer " + await nexUser.getIdToken();
     const response = await fetch("/api/chat", {
