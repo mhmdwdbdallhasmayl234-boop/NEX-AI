@@ -836,13 +836,14 @@ async function sendMessage(text) {
     }
   }
   const visibleUserText = text || "📷 صورة مرفقة — يرجى تحليلها.";
+  // Render both bubbles immediately before doing any persistence or network work.
   addMessage("user", visibleUserText);
-  history.push({ role: "user", content: visibleUserText });
-  persistConversation();
-  input.value = ""; input.style.height = "auto"; setBusy(true);
+  input.value = ""; input.style.height = "auto";
   const pending = addMessage("assistant", "NEX يفكر...");
   pending.querySelector(".bubble").classList.add("typing");
-  const conversationId = activeConversationId;
+  setBusy(true);
+  history.push({ role: "user", content: visibleUserText });
+  persistConversation();
   const chatHistory = history.slice(0, -1);
   try {
     // Use the direct chat endpoint for the fastest foreground response.
@@ -884,7 +885,7 @@ async function sendMessage(text) {
     bubble.style.borderColor = "#a85b68";
     toast(message);
     history.pop(); persistConversation();
-  } finally { clearTimeout(timer); setBusy(false); input.focus(); }
+  } finally { setBusy(false); input.focus(); }
 }
 
 function clearSelectedImage() {
