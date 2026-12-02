@@ -64,8 +64,27 @@ function cleanSearchText(value) {
 }
 
 async function searchDuckDuckGo(query) {
+  const isSudanNews = /السودان|sudan/i.test(query) &&
+    /(أخبار|خبر|آخر|اليوم|مستجد|news|latest|recent|today|الأسبوع)/i.test(query);
   const q = encodeURIComponent(query);
   const engines = [
+    ...(isSudanNews ? [{
+      name: "Bing News RSS",
+      url: "https://www.bing.com/news/search?q=" + encodeURIComponent('Sudan OR السودان') + "&format=rss",
+      parse(xml) {
+        const items = xml.match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi) || [];
+        return items.map(item => {
+          const field = name => item.match(new RegExp("<" + name + "(?:\\\\s[^>]*)?>([\\\\s\\S]*?)<\\\\/" + name + ">", "i"))?.[1] || "";
+          const title = cleanSearchText(field("title").replace(/<!\\[CDATA\\[|\\]\\]>/g, ""));
+          const link = cleanSearchText(field("link").replace(/<!\\[CDATA\\[|\\]\\]>/g, ""));
+          const description = cleanSearchText(field("description").replace(/<!\\[CDATA\\[|\\]\\]>/g, ""));
+          const pubDate = cleanSearchText(field("pubDate"));
+          return /^https?:\\/\\//i.test(link) && title
+            ? { title, url: link, snippet: [description, pubDate ? "تاريخ النشر: " + pubDate : ""].filter(Boolean).join(" | ") }
+            : null;
+        }).filter(Boolean);
+      }
+    }] : []),
     { name: "Bing", url: "https://www.bing.com/search?q=" + q, parse(html) {
       const blocks = html.match(/<li class="b_algo"[\s\S]*?<\/li>/gi) || [];
       return blocks.map(block => {
