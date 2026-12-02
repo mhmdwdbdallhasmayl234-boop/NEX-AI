@@ -757,7 +757,7 @@ export default {
       const inputImage = String(body?.image || "");
       if (!prompt) return json({ error: "اكتب التعديل الذي تريده على الصورة." }, 400, cors);
       if (prompt.length > 900) return json({ error: "وصف التعديل طويل جداً. الحد الأقصى 900 حرف." }, 413, cors);
-      const match = /^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(inputImage);
+      const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(inputImage);
       if (!match || match[2].length > 1400000) {
         return json({ error: "الصورة غير صالحة أو كبيرة. اختر صورة أصغر." }, 413, cors);
       }
