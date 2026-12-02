@@ -629,6 +629,37 @@ async function sendImageGeneration(prompt) {
   }
 }
 
+function parseNexReminderRequest(text) {
+  const normalized = String(text || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).trim();
+  const match = normalized.match(/(?:ذكرني|فكرني|ذكّرني|لا تنس(?:ى|يني)? تذكرني)\\s+(?:من فضلك\\s+)?بعد\\s+(\\d+)\\s*(دقيقة|دقائق|دقيقه|دقايق|ساعة|ساعات|ساعه|يوم|أيام|ايام)/i);
+  if (!match) return null;
+  const amount = Number(match[1]);
+  const unit = match[2];
+  const multiplier = /دقيق/.test(unit) ? 1 : /ساع/.test(unit) ? 60 : 1440;
+  const delayMinutes = amount * multiplier;
+  if (!Number.isSafeInteger(delayMinutes) || delayMinutes < 1 || delayMinutes > 43200) return { error: "يمكن ضبط التذكير لمدة من دقيقة واحدة إلى 30 يوماً." };
+  const reminderText = normalized.slice(match.index + match[0].length).replace(/^\\s*(?:ب|ل|عن)?\\s*/, "").trim() || "التذكير الذي طلبته";
+  return { delayMinutes, message: reminderText.slice(0, 300) };
+}
+
+async function createNexReminder(text) {
+  if (!nexUser) throw new Error("سجّل الدخول أولاً حتى نحفظ تذكيرك.");
+  const parsed = parseNexReminderRequest(text);
+  if (!parsed) return false;
+  if (parsed.error) throw new Error(parsed.error);
+  const idToken = await nexUser.getIdToken();
+  const response = await fetch("/api/reminders", {
+    method: "POST",
+    headers: { "content-type": "application/json", "Authorization": "Bearer " + idToken },
+    body: JSON.stringify({ message: parsed.message, delayMinutes: parsed.delayMinutes }),
+    cache: "no-store"
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "تعذر حفظ التذكير.");
+  const when = new Date(result.dueAt * 1000).toLocaleString("ar", { dateStyle: "medium", timeStyle: "short" });
+  return "تم ضبط تذكيرك بنجاح 🔔\\n" + parsed.message + "\\nالموعد: " + when;
+}
+
 async function sendMessage(text) {
   text = String(text || "").trim();
   const imageForRequest = selectedImageData;
@@ -637,6 +668,26 @@ async function sendMessage(text) {
     return sendImageGeneration(text);
   }
   if ((!text && !imageForRequest) || busy) return;
+  if (!imageForRequest && text) {
+    const reminderIntent = parseNexReminderRequest(text);
+    if (reminderIntent) {
+      addMessage("user", text);
+      history.push({ role: "user", content: text });
+      persistConversation();
+      input.value = ""; input.style.height = "auto"; setBusy(true);
+      const pendingReminder = addMessage("assistant", "NEX يضبط التذكير...");
+      try {
+        const confirmation = await createNexReminder(text);
+        pendingReminder.querySelector(".bubble").textContent = confirmation;
+        history.push({ role: "assistant", content: confirmation });
+        persistConversation();
+      } catch (error) {
+        pendingReminder.querySelector(".bubble").textContent = "تعذر ضبط التذكير: " + (error.message || "حاول مجدداً.");
+        toast(error.message || "تعذر ضبط التذكير.");
+      } finally { setBusy(false); input.focus(); }
+      return;
+    }
+  }
   const visibleUserText = text || "📷 صورة مرفقة — يرجى تحليلها.";
   addMessage("user", visibleUserText);
   history.push({ role: "user", content: visibleUserText });
