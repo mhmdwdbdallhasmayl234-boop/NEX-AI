@@ -347,7 +347,7 @@ let fcmAccessTokenCache = { token: "", expiresAt: 0 };
 function base64urlBytes(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").split("+").join("-").split("/").join("_");
 }
 function base64urlText(value) {
   return base64urlBytes(new TextEncoder().encode(value));
@@ -368,7 +368,7 @@ async function getFcmAccessToken(env) {
     exp: now + 3600
   }));
   const unsigned = header + "." + claim;
-  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+  const pem = account.private_key.replace("-----BEGIN PRIVATE KEY-----", "").replace("-----END PRIVATE KEY-----", "").split(" ").join("").split("\\n").join("").split("\\r").join("");
   const binary = atob(pem);
   const keyBytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
   const key = await crypto.subtle.importKey("pkcs8", keyBytes, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
