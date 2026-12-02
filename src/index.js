@@ -401,6 +401,29 @@ async function sendFcmNotification(env, token, title, body, data = {}) {
   return { ok: response.ok, status: response.status };
 }
 
+
+async function ensureReminderTable(db) {
+  await db.prepare("CREATE TABLE IF NOT EXISTS reminders (id TEXT PRIMARY KEY, uid TEXT NOT NULL, message TEXT NOT NULL, due_at INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+}
+async function dispatchDueReminders(env) {
+  if (!env.DB || !env.FCM_SERVICE_ACCOUNT) return;
+  await ensureReminderTable(env.DB);
+  const now = Math.floor(Date.now() / 1000);
+  const due = await env.DB.prepare("SELECT id, uid, message FROM reminders WHERE due_at <= ? ORDER BY due_at LIMIT 50").bind(now).all();
+  for (const reminder of (due.results || [])) {
+    const devices = await env.DB.prepare("SELECT token FROM push_tokens WHERE uid = ?").bind(reminder.uid).all();
+    let allSent = true;
+    for (const device of (devices.results || [])) {
+      try {
+        const result = await sendFcmNotification(env, device.token, "تذكير من NEX AI", reminder.message, { type: "reminder" });
+        if (result.invalid) await env.DB.prepare("DELETE FROM push_tokens WHERE token = ?").bind(device.token).run();
+        else if (!result.ok) allSent = false;
+      } catch { allSent = false; }
+    }
+    if (allSent) await env.DB.prepare("DELETE FROM reminders WHERE id = ?").bind(reminder.id).run();
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const cors = corsHeaders(request);
@@ -418,6 +441,30 @@ export default {
     }
 
 
+
+
+    if (url.pathname === "/api/reminders" && request.method === "POST") {
+      if (!env.DB) return json({ error: "قاعدة البيانات غير مربوطة." }, 503, cors);
+      let identity;
+      try { identity = await verifyFirebaseToken(request); }
+      catch { return json({ error: "جلسة الدخول غير صالحة." }, 401, cors); }
+      if (!identity) return json({ error: "سجّل الدخول أولاً." }, 401, cors);
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "بيانات التذكير غير صحيحة." }, 400, cors); }
+      const message = String(body?.message || "").trim();
+      const delayMinutes = Number(body?.delayMinutes);
+      if (!message || message.length > 300) return json({ error: "اكتب نص التذكير (حتى 300 حرف)." }, 400, cors);
+      if (!Number.isInteger(delayMinutes) || delayMinutes < 1 || delayMinutes > 43200) return json({ error: "حدد مدة بين دقيقة و30 يوماً." }, 400, cors);
+      try {
+        await ensureReminderTable(env.DB);
+        const id = crypto.randomUUID();
+        const dueAt = Math.floor(Date.now() / 1000) + delayMinutes * 60;
+        await env.DB.prepare("INSERT INTO reminders (id, uid, message, due_at) VALUES (?, ?, ?, ?)").bind(id, identity.uid, message, dueAt).run();
+        return json({ ok: true, id, dueAt }, 201, cors);
+      } catch {
+        return json({ error: "تعذر حفظ التذكير." }, 500, cors);
+      }
+    }
 
     if (url.pathname === "/api/push/test" && request.method === "POST") {
       if (!env.DB) return json({ error: "قاعدة البيانات غير مربوطة." }, 503, cors);
@@ -785,5 +832,9 @@ export default {
     if (url.pathname.startsWith("/api/")) return json({ error: "المسار غير موجود." }, 404, cors);
     if (env.ASSETS) return env.ASSETS.fetch(request);
     return new Response("NEX AI assets are not configured.", { status: 503 });
+  },
+  async scheduled(controller, env, ctx) {
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(dispatchDueReminders(env));
+    else await dispatchDueReminders(env);
   }
 };
