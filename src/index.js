@@ -255,7 +255,7 @@ function extractCitations(payload) {
         if (!/^https?:\/\//i.test(rawUrl)) continue;
         try {
           const parsed = new URL(rawUrl);
-          if (!parsed.hostname || /^(localhost|127\\.0\\.0\\.1)$/i.test(parsed.hostname)) continue;
+          if (!parsed.hostname || /^(localhost|127\.0\.0\.1)$/i.test(parsed.hostname)) continue;
           const url = parsed.href;
           refs.push({ title: String(citation.title || parsed.hostname).trim().slice(0, 180), url });
         } catch {}
