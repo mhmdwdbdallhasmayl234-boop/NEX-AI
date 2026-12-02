@@ -2,6 +2,7 @@ const $ = (id) => document.getElementById(id);
 const form = $("chatForm"), input = $("messageInput"), messagesEl = $("messages");
 let history = [];
 let busy = false;
+let queuedChatMessages = [];
 const STORAGE_KEY = 'nex_ai_conversations_v1';
 let conversations = [];
 let activeConversationId = null;
@@ -498,8 +499,14 @@ function addMessage(role, text, citations = []) {
   return row;
 }
 function setBusy(value) {
-  busy = value; $("sendButton").disabled = value;
-  $("sendButton").querySelector("span").textContent = value ? "يرد..." : "إرسال";
+  busy = value;
+  $("sendButton").disabled = false;
+  $("sendButton").querySelector("span").textContent = value ? "إرسال التالي" : "إرسال";
+}
+function processNextQueuedChatMessage() {
+  if (busy || !queuedChatMessages.length) return;
+  const nextMessage = queuedChatMessages.shift();
+  setTimeout(() => sendMessage(nextMessage), 0);
 }
 let imageGenerationMode = false;
 const DAILY_IMAGE_LIMIT = 3;
@@ -811,7 +818,18 @@ async function sendMessage(text) {
     if (busy) return;
     return sendImageGeneration(text);
   }
-  if ((!text && !imageForRequest) || busy) return;
+  if (!text && !imageForRequest) return;
+  if (busy) {
+    if (imageForRequest) {
+      toast("أكمل الرد الحالي أولاً، ثم أرسل الصورة.");
+      return;
+    }
+    queuedChatMessages.push(text);
+    input.value = "";
+    input.style.height = "auto";
+    toast("تمت إضافة رسالتك إلى قائمة الإرسال، وسيرد NEX عليها بعد الرد الحالي.");
+    return;
+  }
   if (!imageForRequest && text) {
     const reminderIntent = parseNexReminderRequest(text);
     if (reminderIntent) {
@@ -828,7 +846,7 @@ async function sendMessage(text) {
       } catch (error) {
         pendingReminder.querySelector(".bubble").textContent = "تعذر ضبط التذكير: " + (error.message || "حاول مجدداً.");
         toast(error.message || "تعذر ضبط التذكير.");
-      } finally { setBusy(false); input.focus(); }
+      } finally { setBusy(false); input.focus(); processNextQueuedChatMessage(); }
       return;
     }
   }
@@ -878,7 +896,7 @@ async function sendMessage(text) {
     bubble.style.borderColor = "#a85b68";
     toast(message);
     history.pop(); persistConversation();
-  } finally { clearTimeout(timer); setBusy(false); input.focus(); }
+  } finally { clearTimeout(timer); setBusy(false); input.focus(); processNextQueuedChatMessage(); }
 }
 
 function clearSelectedImage() {
