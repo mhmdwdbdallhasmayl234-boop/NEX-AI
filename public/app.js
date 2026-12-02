@@ -845,43 +845,7 @@ async function sendMessage(text) {
   const conversationId = activeConversationId;
   const chatHistory = history.slice(0, -1);
   try {
-    // Keep the normal chat bubble while the durable job runs.
-    // If the user leaves, the Worker finishes and sends the push notification.
-    if (nexUser) {
-      let jobId = null;
-      try {
-        const backgroundImage = imageForRequest ? await compressBackgroundImage(imageForRequest) : null;
-        jobId = await createBackgroundChatJob(text || visibleUserText, chatHistory, {
-          image: backgroundImage,
-          webSearch: !imageForRequest && $("webSearch").checked
-        });
-      } catch (jobCreateError) {
-        console.warn("NEX background job unavailable; using direct chat:", jobCreateError?.message || jobCreateError);
-      }
-      if (jobId) {
-        rememberPendingChatJob({ id: jobId, conversationId, createdAt: Date.now() });
-        if (imageForRequest) clearSelectedImage();
-        const answer = await waitForBackgroundChatJob(jobId, value => {
-          const bubble = pending.querySelector(".bubble");
-          bubble.textContent = value;
-          bubble.classList.remove("typing");
-          addCopyButton(bubble, value);
-          addSpeakButton(bubble, value);
-          if (activeConversationId === conversationId) {
-            history.push({ role: "assistant", content: value, jobId });
-            persistConversation();
-          } else {
-            const item = conversations.find(x => x.id === conversationId);
-            if (item && !item.messages.some(m => m.role === "assistant" && m.jobId === jobId)) {
-              item.messages.push({ role: "assistant", content: value, jobId });
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations));
-            }
-          }
-        });
-        if (answer && autoSpeakReplies) speakReply(answer);
-        return;
-      }
-    }
+    // Use the direct chat endpoint for the fastest foreground response.
     const chatHeaders = { "content-type": "application/json" };
     if (nexUser) chatHeaders.Authorization = "Bearer " + await nexUser.getIdToken();
     const response = await fetch("/api/chat", {
