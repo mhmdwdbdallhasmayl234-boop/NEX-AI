@@ -403,13 +403,16 @@ async function sendFcmNotification(env, token, title, body, data = {}) {
 
 
 async function ensureChatJobsTable(db) {
-  await db.prepare("CREATE TABLE IF NOT EXISTS chat_jobs (id TEXT PRIMARY KEY, uid TEXT NOT NULL, message TEXT NOT NULL, history TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'pending', answer TEXT, error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, completed_at TEXT)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS chat_jobs (id TEXT PRIMARY KEY, uid TEXT NOT NULL, message TEXT NOT NULL, history TEXT NOT NULL DEFAULT '[]', image TEXT, web_search INTEGER NOT NULL DEFAULT 0, citations TEXT, status TEXT NOT NULL DEFAULT 'pending', answer TEXT, error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, completed_at TEXT)").run();
+  try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN image TEXT").run(); } catch {}
+  try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN web_search INTEGER NOT NULL DEFAULT 0").run(); } catch {}
+  try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN citations TEXT").run(); } catch {}
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_chat_jobs_status_created ON chat_jobs(status, created_at)").run();
 }
 async function processChatJobs(env) {
   if (!env.DB || !env.GEMINI_API_KEY || !env.FCM_SERVICE_ACCOUNT) return;
   await ensureChatJobsTable(env.DB);
-  const row = await env.DB.prepare("SELECT id, uid, message, history FROM chat_jobs WHERE status = 'pending' ORDER BY created_at LIMIT 1").first();
+  const row = await env.DB.prepare("SELECT id, uid, message, history, image, web_search FROM chat_jobs WHERE status = 'pending' ORDER BY created_at LIMIT 1").first();
   if (!row) return;
   const claim = await env.DB.prepare("UPDATE chat_jobs SET status = 'processing' WHERE id = ? AND status = 'pending'").bind(row.id).run();
   if (!claim.meta || claim.meta.changes !== 1) return;
@@ -424,31 +427,51 @@ async function processChatJobs(env) {
     const input = (memory ? "معلومات يتذكرها NEX عن المستخدم:\n" + memory + "\n\n" : "") +
       (transcript ? "سياق المحادثة السابقة:\n" + transcript + "\n\n" : "") +
       "رسالة المستخدم الحالية:\n" + row.message;
-    const requestBody = { model: FAST_MODEL, input, system_instruction: SYSTEM_INSTRUCTION, store: false };
-    let response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-      body: JSON.stringify(requestBody),
-      signal: AbortSignal.timeout(45000)
-    });
-    let payload = await response.json().catch(() => ({}));
-    if (!response.ok && [429, 500, 502, 503, 504].includes(response.status)) {
-      response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+    let answer = "";
+    let citations = [];
+    if (row.image) {
+      const vision = await callGeminiVision(env, row.message, row.image);
+      if (vision.error || !vision.response?.ok || !vision.answer) throw new Error(vision.error || vision.payload?.error?.message || "تعذر تحليل الصورة حالياً.");
+      answer = vision.answer;
+    } else if (Number(row.web_search) === 1) {
+      try {
+        const result = await answerWithGeminiSearch(env, row.message, history);
+        answer = result.answer;
+        citations = result.citations || [];
+      } catch (searchError) {
+        console.warn("NEX background Google Search unavailable; trying fallback", searchError?.message || "SearchError");
+        const backup = await answerWithSearchFallback(env, row.message, history);
+        if (!backup.ok) throw new Error("تعذر إكمال البحث حالياً.");
+        answer = backup.answer;
+        citations = backup.citations || [];
+      }
+    } else {
+      const requestBody = { model: FAST_MODEL, input, system_instruction: SYSTEM_INSTRUCTION, store: false };
+      let response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        body: JSON.stringify({ ...requestBody, model: FALLBACK_MODEL }),
+        body: JSON.stringify(requestBody),
         signal: AbortSignal.timeout(45000)
       });
-      payload = await response.json().catch(() => ({}));
-    }
-    let answer = response.ok ? extractOutput(payload) : "";
-    if (!answer && env.OPENROUTER_API_KEY) {
-      const backup = await callOpenRouter(env, row.message, history);
-      if (backup.ok) answer = backup.answer;
+      let payload = await response.json().catch(() => ({}));
+      if (!response.ok && [429, 500, 502, 503, 504].includes(response.status)) {
+        response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+          body: JSON.stringify({ ...requestBody, model: FALLBACK_MODEL }),
+          signal: AbortSignal.timeout(45000)
+        });
+        payload = await response.json().catch(() => ({}));
+      }
+      answer = response.ok ? extractOutput(payload) : "";
+      if (!answer && env.OPENROUTER_API_KEY) {
+        const backup = await callOpenRouter(env, row.message, history);
+        if (backup.ok) answer = backup.answer;
+      }
     }
     if (!answer) throw new Error("تعذر توليد الرد حالياً.");
-    await env.DB.prepare("UPDATE chat_jobs SET status = 'completed', answer = ?, completed_at = CURRENT_TIMESTAMP WHERE id = ?")
-      .bind(answer, row.id).run();
+    await env.DB.prepare("UPDATE chat_jobs SET status = 'completed', answer = ?, citations = ?, completed_at = CURRENT_TIMESTAMP WHERE id = ?")
+      .bind(answer, JSON.stringify(citations), row.id).run();
     const devices = await env.DB.prepare("SELECT token FROM push_tokens WHERE uid = ?").bind(row.uid).all();
     for (const device of (devices.results || [])) {
       try {
@@ -540,13 +563,18 @@ export default {
       let body;
       try { body = await request.json(); } catch { return json({ error: "بيانات السؤال غير صحيحة." }, 400, cors); }
       const message = String(body?.message || "").trim();
-      if (!message || message.length > 12000) return json({ error: "اكتب سؤالاً لا يتجاوز 12000 حرف." }, 400, cors);
+      const image = body?.image ? String(body.image) : null;
+      const webSearch = body?.webSearch === true;
+      if ((!message && !image) || message.length > 12000) return json({ error: "اكتب سؤالاً أو أرفق صورة، وبحد أقصى 12000 حرف." }, 400, cors);
+      if (image && (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 1000000)) {
+        return json({ error: "الصورة غير صالحة أو حجمها كبير. أعد اختيار صورة أصغر." }, 413, cors);
+      }
       const history = Array.isArray(body?.history) ? body.history.filter(x => x && ["user","assistant"].includes(x.role) && typeof x.content === "string").slice(-10) : [];
       try {
         await ensureChatJobsTable(env.DB);
         const id = crypto.randomUUID();
-        await env.DB.prepare("INSERT INTO chat_jobs (id, uid, message, history) VALUES (?, ?, ?, ?)")
-          .bind(id, identity.uid, message, JSON.stringify(history)).run();
+        await env.DB.prepare("INSERT INTO chat_jobs (id, uid, message, history, image, web_search) VALUES (?, ?, ?, ?, ?, ?)")
+          .bind(id, identity.uid, message || "حلّل الصورة المرفقة واشرح ما يظهر فيها.", JSON.stringify(history), image, webSearch ? 1 : 0).run();
         return json({ ok: true, id, status: "pending" }, 201, cors);
       } catch (error) { return json({ error: "تعذر حفظ السؤال للمعالجة بالخلفية." }, 500, cors); }
     }
@@ -559,9 +587,11 @@ export default {
       const id = url.pathname.slice("/api/chat/jobs/".length);
       if (!id || id.length > 80) return json({ error: "معرّف المهمة غير صحيح." }, 400, cors);
       await ensureChatJobsTable(env.DB);
-      const job = await env.DB.prepare("SELECT id, status, answer, error FROM chat_jobs WHERE id = ? AND uid = ?").bind(id, identity.uid).first();
+      const job = await env.DB.prepare("SELECT id, status, answer, error, citations FROM chat_jobs WHERE id = ? AND uid = ?").bind(id, identity.uid).first();
       if (!job) return json({ error: "لم يتم العثور على هذه المهمة." }, 404, cors);
-      return json({ id: job.id, status: job.status, answer: job.answer || null, error: job.error || null }, 200, cors);
+      let citations = [];
+      try { citations = JSON.parse(job.citations || "[]"); } catch {}
+      return json({ id: job.id, status: job.status, answer: job.answer || null, citations, error: job.error || null }, 200, cors);
     }
 
     if (url.pathname === "/api/push/test" && request.method === "POST") {
