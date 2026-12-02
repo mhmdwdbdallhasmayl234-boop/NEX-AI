@@ -359,6 +359,38 @@ export default {
     }
 
 
+    if (url.pathname === "/api/push/register" && request.method === "POST") {
+      if (!env.DB) return json({ error: "قاعدة البيانات غير مربوطة." }, 503, cors);
+      let identity;
+      try { identity = await verifyFirebaseToken(request); }
+      catch { return json({ error: "جلسة الدخول غير صالحة. سجّل الدخول مجدداً." }, 401, cors); }
+      if (!identity) return json({ error: "سجّل الدخول أولاً لتفعيل الإشعارات." }, 401, cors);
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "بيانات الإشعار غير صحيحة." }, 400, cors); }
+      const token = String(body?.token || "").trim();
+      if (token.length < 40 || token.length > 4096) return json({ error: "رمز الإشعارات غير صالح." }, 400, cors);
+      try {
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_tokens (uid TEXT NOT NULL, token TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(uid, token))").run();
+        await env.DB.prepare("INSERT INTO push_tokens (uid, token) VALUES (?, ?) ON CONFLICT(token) DO UPDATE SET uid = excluded.uid, created_at = CURRENT_TIMESTAMP").bind(identity.uid, token).run();
+        return json({ ok: true, registered: true }, 200, cors);
+      } catch (error) {
+        console.error("NEX push token save failed", error?.message || "PushDBError");
+        return json({ error: "تعذر حفظ إعداد الإشعارات." }, 500, cors);
+      }
+    }
+
+    if (url.pathname === "/api/push/register" && request.method === "DELETE") {
+      let identity;
+      try { identity = await verifyFirebaseToken(request); }
+      catch { return json({ error: "جلسة الدخول غير صالحة." }, 401, cors); }
+      if (!identity) return json({ error: "سجّل الدخول أولاً." }, 401, cors);
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "بيانات غير صحيحة." }, 400, cors); }
+      const token = String(body?.token || "").trim();
+      if (token) await env.DB.prepare("DELETE FROM push_tokens WHERE uid = ? AND token = ?").bind(identity.uid, token).run();
+      return json({ ok: true }, 200, cors);
+    }
+
     if (url.pathname === "/api/memory" && ["GET", "PUT", "DELETE"].includes(request.method)) {
       if (!env.DB) return json({ error: "قاعدة بيانات الذاكرة غير مربوطة." }, 503, cors);
       let identity;
