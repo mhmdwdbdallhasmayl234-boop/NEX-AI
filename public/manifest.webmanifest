@@ -2,21 +2,33 @@
   "id": "/",
   "name": "NEX AI — فكّر بلا حدود",
   "short_name": "NEX AI",
-  "description": "مساعدك الذكي باللغة العربية",
+  "description": "مساعدك الذكي باللغة العربية للكتابة والبحث وتحليل الصور والإجابة عن أسئلتك",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#090e1b",
-  "theme_color": "#0b1020",
+  "background_color": "#090E1B",
+  "theme_color": "#0B1020",
   "icons": [
+    {
+      "src": "/icons/nex-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/nex-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "/icons/nex-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
