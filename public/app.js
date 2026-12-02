@@ -376,6 +376,17 @@ function toast(message) {
   const el = $("toast"); el.textContent = message; el.classList.add("show");
   setTimeout(() => el.classList.remove("show"), 4500);
 }
+function addCopyButton(bubble, text) {
+  bubble.querySelector(".copy-message")?.remove();
+  bubble.classList.add("has-copy");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "copy-message";
+  button.textContent = "⧉ نسخ";
+  button.setAttribute("aria-label", "نسخ رد NEX AI");
+  button.addEventListener("click", () => copyMessageText(text));
+  bubble.appendChild(button);
+}
 async function copyMessageText(text) {
   try {
     if (navigator.clipboard && window.isSecureContext) {
@@ -400,14 +411,8 @@ function addMessage(role, text, citations = []) {
   $("welcome").hidden = true;
   const row = document.createElement("div"); row.className = "message " + role;
   const avatar = document.createElement("div"); avatar.className = "avatar"; avatar.textContent = role === "user" ? "أ" : "N";
-  const bubble = document.createElement("div"); bubble.className = "bubble has-copy"; bubble.textContent = text;
-  const copyButton = document.createElement("button");
-  copyButton.type = "button";
-  copyButton.className = "copy-message";
-  copyButton.textContent = "⧉ نسخ";
-  copyButton.setAttribute("aria-label", "نسخ نص الرسالة");
-  copyButton.addEventListener("click", () => copyMessageText(text));
-  bubble.appendChild(copyButton);
+  const bubble = document.createElement("div"); bubble.className = "bubble"; bubble.textContent = text;
+  if (role === "assistant") addCopyButton(bubble, text);
   if (citations.length) {
     const box = document.createElement("div"); box.className = "citations";
     const title = document.createElement("div"); title.textContent = "المصادر"; box.appendChild(title);
@@ -563,7 +568,7 @@ async function sendMessage(text) {
   history.push({ role: "user", content: visibleUserText });
   persistConversation();
   input.value = ""; input.style.height = "auto"; setBusy(true);
-  const pending = addMessage("assistant", "NEX AI يتصل بالخادم...");
+  const pending = addMessage("assistant", "NEX يفكر...");
   pending.querySelector(".bubble").classList.add("typing");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 58000);
@@ -584,6 +589,7 @@ async function sendMessage(text) {
     if (typeof data.answer !== "string" || !data.answer.trim()) throw new Error("وصل رد فارغ من الخادم. أعد المحاولة.");
     pending.querySelector(".bubble").textContent = data.answer;
     pending.querySelector(".bubble").classList.remove("typing");
+    addCopyButton(pending.querySelector(".bubble"), data.answer);
     addSpeakButton(pending.querySelector(".bubble"), data.answer);
     if (autoSpeakReplies) speakReply(data.answer);
     if (data.citations?.length) {
