@@ -745,6 +745,60 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/image/edit" && request.method === "POST") {
+      if (!env.AI || typeof env.AI.run !== "function") {
+        return json({ error: "محرك تعديل الصور غير مربوط في Cloudflare." }, 503, cors);
+      }
+      let body;
+      try { body = await request.json(); } catch {
+        return json({ error: "صيغة الطلب غير صحيحة." }, 400, cors);
+      }
+      const prompt = String(body?.prompt || "").trim();
+      const inputImage = String(body?.image || "");
+      if (!prompt) return json({ error: "اكتب التعديل الذي تريده على الصورة." }, 400, cors);
+      if (prompt.length > 900) return json({ error: "وصف التعديل طويل جداً. الحد الأقصى 900 حرف." }, 413, cors);
+      const match = /^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(inputImage);
+      if (!match || match[2].length > 1400000) {
+        return json({ error: "الصورة غير صالحة أو كبيرة. اختر صورة أصغر." }, 413, cors);
+      }
+      try {
+        const binary = Uint8Array.from(atob(match[2]), ch => ch.charCodeAt(0));
+        const imageBlob = new Blob([binary], { type: match[1] });
+        const form = new FormData();
+        form.append("prompt", "Edit the provided image according to this instruction. Preserve the original subject, identity, face, and important details unless the user explicitly asks to change them. User instruction: " + prompt);
+        form.append("input_image_0", imageBlob, "nex-input.jpg");
+        form.append("width", "768");
+        form.append("height", "768");
+        const serialized = new Response(form);
+        const result = await env.AI.run("@cf/black-forest-labs/flux-2-klein-4b", {
+          multipart: {
+            body: serialized.body,
+            contentType: serialized.headers.get("content-type")
+          }
+        });
+        if (!result?.image) {
+          console.error("NEX image edit model returned no image");
+          return json({ error: "لم يُرجع محرك التعديل صورة. حاول بوصف آخر." }, 502, cors);
+        }
+        let image = result.image;
+        if (image instanceof Uint8Array || image instanceof ArrayBuffer) {
+          const bytes = image instanceof Uint8Array ? image : new Uint8Array(image);
+          let binaryOutput = "";
+          for (let i = 0; i < bytes.length; i += 0x8000) {
+            binaryOutput += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+          }
+          image = btoa(binaryOutput);
+        }
+        if (typeof image !== "string") {
+          return json({ error: "صيغة الصورة الناتجة غير مدعومة حالياً." }, 502, cors);
+        }
+        return json({ image, mimeType: "image/jpeg", model: "@cf/black-forest-labs/flux-2-klein-4b" }, 200, cors);
+      } catch (error) {
+        console.error(`NEX_IMAGE_EDIT_ERROR: ${(error?.name || "AIError")}: ${String(error?.message || error || "No error message").slice(0, 500)}`);
+        return json({ error: "تعذر تعديل الصورة حالياً. قد تكون خدمة الصور مشغولة أو حصتها غير متاحة. حاول لاحقاً." }, 502, cors);
+      }
+    }
+
     if (url.pathname === "/api/chat" && request.method === "POST") {
       if (!env.GEMINI_API_KEY) return json({ error: "مفتاح Gemini غير مضبوط في إعدادات الخادم.", stage: "configuration" }, 503, cors);
       let body;
