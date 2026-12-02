@@ -72,14 +72,13 @@ async function searchDuckDuckGo(query) {
       name: "Bing News RSS",
       url: "https://www.bing.com/news/search?q=" + encodeURIComponent('Sudan OR السودان') + "&format=rss",
       parse(xml) {
-        const items = xml.match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi) || [];
+        const items = xml.match(/<item\b[^>]*>[\s\S]*?<\/item>/gi) || [];
         return items.map(item => {
-          const field = name => item.match(new RegExp("<" + name + "(?:\\\\s[^>]*)?>([\\\\s\\S]*?)<\\\\/" + name + ">", "i"))?.[1] || "";
-          const title = cleanSearchText(field("title").replace(/<!\\[CDATA\\[|\\]\\]>/g, ""));
-          const link = cleanSearchText(field("link").replace(/<!\\[CDATA\\[|\\]\\]>/g, ""));
-          const description = cleanSearchText(field("description").replace(/<!\\[CDATA\\[|\\]\\]>/g, ""));
-          const pubDate = cleanSearchText(field("pubDate"));
-          return /^https?:\\/\\//i.test(link) && title
+          const title = cleanSearchText(item.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "");
+          const link = cleanSearchText(item.match(/<link[^>]*>([\s\S]*?)<\/link>/i)?.[1] || "");
+          const description = cleanSearchText(item.match(/<description[^>]*>([\s\S]*?)<\/description>/i)?.[1] || "");
+          const pubDate = cleanSearchText(item.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i)?.[1] || "");
+          return /^https?:\/\//i.test(link) && title
             ? { title, url: link, snippet: [description, pubDate ? "تاريخ النشر: " + pubDate : ""].filter(Boolean).join(" | ") }
             : null;
         }).filter(Boolean);
