@@ -402,6 +402,70 @@ async function sendFcmNotification(env, token, title, body, data = {}) {
 }
 
 
+async function ensureChatJobsTable(db) {
+  await db.prepare("CREATE TABLE IF NOT EXISTS chat_jobs (id TEXT PRIMARY KEY, uid TEXT NOT NULL, message TEXT NOT NULL, history TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'pending', answer TEXT, error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, completed_at TEXT)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_chat_jobs_status_created ON chat_jobs(status, created_at)").run();
+}
+async function processChatJobs(env) {
+  if (!env.DB || !env.GEMINI_API_KEY || !env.FCM_SERVICE_ACCOUNT) return;
+  await ensureChatJobsTable(env.DB);
+  const row = await env.DB.prepare("SELECT id, uid, message, history FROM chat_jobs WHERE status = 'pending' ORDER BY created_at LIMIT 1").first();
+  if (!row) return;
+  const claim = await env.DB.prepare("UPDATE chat_jobs SET status = 'processing' WHERE id = ? AND status = 'pending'").bind(row.id).run();
+  if (!claim.meta || claim.meta.changes !== 1) return;
+  try {
+    const history = JSON.parse(row.history || "[]");
+    const transcript = history.filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
+      .slice(-10).map(item => (item.role === "assistant" ? "NEX AI" : "المستخدم") + ": " + item.content.slice(0, 1800)).join("\n\n");
+    let memory = "";
+    await ensureMemoryTable(env.DB);
+    const memoryRow = await env.DB.prepare("SELECT memory FROM user_memory WHERE uid = ?").bind(row.uid).first();
+    memory = String(memoryRow?.memory || "").slice(0, 5000);
+    const input = (memory ? "معلومات يتذكرها NEX عن المستخدم:\n" + memory + "\n\n" : "") +
+      (transcript ? "سياق المحادثة السابقة:\n" + transcript + "\n\n" : "") +
+      "رسالة المستخدم الحالية:\n" + row.message;
+    const requestBody = { model: FAST_MODEL, input, system_instruction: SYSTEM_INSTRUCTION, store: false };
+    let response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify(requestBody),
+      signal: AbortSignal.timeout(45000)
+    });
+    let payload = await response.json().catch(() => ({}));
+    if (!response.ok && [429, 500, 502, 503, 504].includes(response.status)) {
+      response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify({ ...requestBody, model: FALLBACK_MODEL }),
+        signal: AbortSignal.timeout(45000)
+      });
+      payload = await response.json().catch(() => ({}));
+    }
+    let answer = response.ok ? extractOutput(payload) : "";
+    if (!answer && env.OPENROUTER_API_KEY) {
+      const backup = await callOpenRouter(env, row.message, history);
+      if (backup.ok) answer = backup.answer;
+    }
+    if (!answer) throw new Error("تعذر توليد الرد حالياً.");
+    await env.DB.prepare("UPDATE chat_jobs SET status = 'completed', answer = ?, completed_at = CURRENT_TIMESTAMP WHERE id = ?")
+      .bind(answer, row.id).run();
+    const devices = await env.DB.prepare("SELECT token FROM push_tokens WHERE uid = ?").bind(row.uid).all();
+    for (const device of (devices.results || [])) {
+      try {
+        const sent = await sendFcmNotification(env, device.token, "اكتمل رد NEX AI", answer.slice(0, 150), { type: "chat_job", jobId: row.id });
+        if (sent.invalid) await env.DB.prepare("DELETE FROM push_tokens WHERE token = ?").bind(device.token).run();
+      } catch (notificationError) {
+        console.warn("NEX chat notification failed", notificationError?.name || "FCMError");
+      }
+    }
+  } catch (error) {
+    console.error("NEX background chat job failed", error?.message || "ChatJobError");
+    await env.DB.prepare("UPDATE chat_jobs SET status = 'failed', error = ?, completed_at = CURRENT_TIMESTAMP WHERE id = ?")
+      .bind("تعذر إكمال الرد في الخلفية. أعد إرسال السؤال.", row.id).run();
+  }
+}
+
+
 async function ensureReminderTable(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS reminders (id TEXT PRIMARY KEY, uid TEXT NOT NULL, message TEXT NOT NULL, due_at INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
 }
@@ -464,6 +528,40 @@ export default {
       } catch {
         return json({ error: "تعذر حفظ التذكير." }, 500, cors);
       }
+    }
+
+
+    if (url.pathname === "/api/chat/jobs" && request.method === "POST") {
+      if (!env.DB) return json({ error: "قاعدة البيانات غير مربوطة." }, 503, cors);
+      let identity;
+      try { identity = await verifyFirebaseToken(request); } catch { return json({ error: "جلسة الدخول غير صالحة." }, 401, cors); }
+      if (!identity) return json({ error: "سجّل الدخول أولاً." }, 401, cors);
+      if (!env.FCM_SERVICE_ACCOUNT) return json({ error: "إشعارات الخلفية غير مهيأة على الخادم." }, 503, cors);
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "بيانات السؤال غير صحيحة." }, 400, cors); }
+      const message = String(body?.message || "").trim();
+      if (!message || message.length > 12000) return json({ error: "اكتب سؤالاً لا يتجاوز 12000 حرف." }, 400, cors);
+      const history = Array.isArray(body?.history) ? body.history.filter(x => x && ["user","assistant"].includes(x.role) && typeof x.content === "string").slice(-10) : [];
+      try {
+        await ensureChatJobsTable(env.DB);
+        const id = crypto.randomUUID();
+        await env.DB.prepare("INSERT INTO chat_jobs (id, uid, message, history) VALUES (?, ?, ?, ?)")
+          .bind(id, identity.uid, message, JSON.stringify(history)).run();
+        return json({ ok: true, id, status: "pending" }, 201, cors);
+      } catch (error) { return json({ error: "تعذر حفظ السؤال للمعالجة بالخلفية." }, 500, cors); }
+    }
+
+    if (url.pathname.startsWith("/api/chat/jobs/") && request.method === "GET") {
+      if (!env.DB) return json({ error: "قاعدة البيانات غير مربوطة." }, 503, cors);
+      let identity;
+      try { identity = await verifyFirebaseToken(request); } catch { return json({ error: "جلسة الدخول غير صالحة." }, 401, cors); }
+      if (!identity) return json({ error: "سجّل الدخول أولاً." }, 401, cors);
+      const id = url.pathname.slice("/api/chat/jobs/".length);
+      if (!id || id.length > 80) return json({ error: "معرّف المهمة غير صحيح." }, 400, cors);
+      await ensureChatJobsTable(env.DB);
+      const job = await env.DB.prepare("SELECT id, status, answer, error FROM chat_jobs WHERE id = ? AND uid = ?").bind(id, identity.uid).first();
+      if (!job) return json({ error: "لم يتم العثور على هذه المهمة." }, 404, cors);
+      return json({ id: job.id, status: job.status, answer: job.answer || null, error: job.error || null }, 200, cors);
     }
 
     if (url.pathname === "/api/push/test" && request.method === "POST") {
@@ -834,7 +932,10 @@ export default {
     return new Response("NEX AI assets are not configured.", { status: 503 });
   },
   async scheduled(controller, env, ctx) {
-    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(dispatchDueReminders(env));
-    else await dispatchDueReminders(env);
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(Promise.all([dispatchDueReminders(env), processChatJobs(env)]));
+    } else {
+      await Promise.all([dispatchDueReminders(env), processChatJobs(env)]);
+    }
   }
 };
