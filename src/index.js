@@ -295,8 +295,49 @@ async function ensureMemoryTable(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS user_memory (uid TEXT PRIMARY KEY, memory TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
 }
 
+function isMemoryCandidate(message) {
+  const text = String(message || "").trim();
+  if (!text || text.length > 1800) return false;
+  return /(?:أنا|انا|اسمي|أعمل|اعمل|اشتغل|وظيفتي|مهنتي|مهنة|صانع محتوى|صانع\s*محتوى|مبرمج|مطور|مشروعي|مشروع\s*أعمل|هدفي|أهدافي|أطمح|أحب|احب|أفضل|افضل|أفضّل|لا أحب|لم أعد|غيّرت|غيرت|انتقلت|أدرس|ادرس|تخصصي|my name is|i am |i'm |my project|my goal|i work as|i prefer|i like)/i.test(text);
+}
+
+async function extractAndSaveUserMemory(env, uid, message, existingMemory) {
+  if (!env.GEMINI_API_KEY || !env.DB || !uid || !isMemoryCandidate(message)) return;
+  try {
+    await ensureMemoryTable(env.DB);
+    const prompt = [
+      "استخرج من رسالة المستخدم الحالية فقط معلومات شخصية مستقرة ومفيدة للمحادثات المستقبلية.",
+      "احتفظ بالمعلومات الموجودة إذا لم يصححها المستخدم، وحدّثها إذا ذكر تصحيحاً واضحاً.",
+      "لا تستنتج شيئاً غير مصرح به ولا تحفظ كلام المساعد أو معلومات عن أشخاص آخرين.",
+      "لا تحفظ معلومات حساسة مثل الصحة أو الدين أو العرق أو السياسة أو الحياة الجنسية أو السجل الجنائي، ولا كلمات المرور أو أرقام الحسابات أو بيانات البطاقات أو الرموز السرية.",
+      "لا تحفظ الأسئلة العابرة أو الحقائق العامة أو التفاصيل المؤقتة. يمكن حفظ الاسم والمهنة والمهارات والمشاريع والأهداف والاهتمامات والتفضيلات التي صرح بها المستخدم.",
+      "أعد JSON صالحاً فقط بالشكل: {\"should_update\":true/false,\"memory\":\"ملخص الذاكرة الكامل بعد الدمج\"}. إذا لم توجد معلومة جديدة نافعة، اجعل should_update=false.",
+      "الذاكرة الحالية:\n" + (existingMemory || "(فارغة)"),
+      "رسالة المستخدم الحالية:\n" + message
+    ].join("\n\n");
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify({ model: FAST_MODEL, input: prompt, system_instruction: "أنت مستخرج ذاكرة شخصية دقيق. لا تخمّن. أخرج JSON فقط.", store: false }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) return;
+    const payload = await response.json().catch(() => ({}));
+    const output = extractOutput(payload);
+    if (!output) return;
+    const cleaned = output.replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "").trim();
+    const parsed = JSON.parse(cleaned);
+    const memory = String(parsed?.memory || "").trim();
+    if (parsed?.should_update !== true || !memory || memory.length > 5000) return;
+    await env.DB.prepare("INSERT INTO user_memory (uid, memory, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(uid) DO UPDATE SET memory = excluded.memory, updated_at = CURRENT_TIMESTAMP")
+      .bind(uid, memory).run();
+  } catch (error) {
+    console.warn("NEX automatic memory update skipped", error?.message || "MemoryUpdateError");
+  }
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const cors = corsHeaders(request);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
@@ -431,11 +472,13 @@ export default {
 
       const history = Array.isArray(body?.history) ? body.history.slice(-10) : [];
       let savedMemory = "";
+      let memoryUid = null;
       const authHeader = request.headers.get("Authorization");
       if (authHeader) {
         try {
           const identity = await verifyFirebaseToken(request);
           if (identity && env.DB) {
+            memoryUid = identity.uid;
             await ensureMemoryTable(env.DB);
             const memoryRow = await env.DB.prepare("SELECT memory FROM user_memory WHERE uid = ?").bind(identity.uid).first();
             savedMemory = String(memoryRow?.memory || "").slice(0, 5000);
@@ -443,6 +486,11 @@ export default {
         } catch (memoryError) {
           console.warn("NEX memory unavailable for this request", memoryError?.message || "MemoryError");
         }
+      }
+
+      // Update stable user facts in the background so memory extraction does not slow the reply.
+      if (memoryUid && ctx && typeof ctx.waitUntil === "function" && isMemoryCandidate(message)) {
+        ctx.waitUntil(extractAndSaveUserMemory(env, memoryUid, message, savedMemory));
       }
 
       // Use Google's supported grounded-search tool first; DuckDuckGo is a fallback.
