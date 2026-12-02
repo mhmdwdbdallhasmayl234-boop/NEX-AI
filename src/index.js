@@ -342,6 +342,65 @@ async function extractAndSaveUserMemory(env, uid, message, existingMemory) {
   }
 }
 
+
+let fcmAccessTokenCache = { token: "", expiresAt: 0 };
+function base64urlBytes(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+function base64urlText(value) {
+  return base64urlBytes(new TextEncoder().encode(value));
+}
+async function getFcmAccessToken(env) {
+  if (fcmAccessTokenCache.token && fcmAccessTokenCache.expiresAt > Date.now() + 60000) return fcmAccessTokenCache.token;
+  if (!env.FCM_SERVICE_ACCOUNT) throw new Error("FCM_NOT_CONFIGURED");
+  let account;
+  try { account = JSON.parse(env.FCM_SERVICE_ACCOUNT); } catch { throw new Error("FCM_SECRET_INVALID"); }
+  if (!account.client_email || !account.private_key || !account.project_id) throw new Error("FCM_SECRET_INVALID");
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64urlText(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claim = base64urlText(JSON.stringify({
+    iss: account.client_email,
+    scope: "https://www.googleapis.com/auth/firebase.messaging",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3600
+  }));
+  const unsigned = header + "." + claim;
+  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+  const binary = atob(pem);
+  const keyBytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", keyBytes, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
+  const assertion = unsigned + "." + base64urlBytes(new Uint8Array(signature));
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion })
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.access_token) throw new Error("FCM_OAUTH_FAILED");
+  fcmAccessTokenCache = { token: payload.access_token, expiresAt: Date.now() + (Number(payload.expires_in) || 3600) * 1000 };
+  return payload.access_token;
+}
+async function sendFcmNotification(env, token, title, body, data = {}) {
+  const account = JSON.parse(env.FCM_SERVICE_ACCOUNT);
+  const accessToken = await getFcmAccessToken(env);
+  const response = await fetch("https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(account.project_id) + "/messages:send", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + accessToken },
+    body: JSON.stringify({ message: {
+      token,
+      notification: { title, body },
+      data: Object.fromEntries(Object.entries(data).map(([k,v]) => [String(k), String(v)])),
+      webpush: { notification: { title, body, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png" }, fcm_options: { link: "/" } }
+    } })
+  });
+  if (response.status === 404 || response.status === 400) return { ok: false, invalid: true };
+  return { ok: response.ok, status: response.status };
+}
+
 export default {
   async fetch(request, env, ctx) {
     const cors = corsHeaders(request);
@@ -358,6 +417,31 @@ export default {
       }, 200, cors);
     }
 
+
+
+    if (url.pathname === "/api/push/test" && request.method === "POST") {
+      if (!env.DB) return json({ error: "قاعدة البيانات غير مربوطة." }, 503, cors);
+      let identity;
+      try { identity = await verifyFirebaseToken(request); }
+      catch { return json({ error: "جلسة الدخول غير صالحة." }, 401, cors); }
+      if (!identity) return json({ error: "سجّل الدخول أولاً." }, 401, cors);
+      if (!env.FCM_SERVICE_ACCOUNT) return json({ error: "إعداد إرسال الإشعارات من الخادم لم يكتمل بعد." }, 503, cors);
+      try {
+        const rows = await env.DB.prepare("SELECT token FROM push_tokens WHERE uid = ?").bind(identity.uid).all();
+        const tokens = rows.results || [];
+        if (!tokens.length) return json({ error: "لم يتم تسجيل جهاز لاستقبال الإشعارات." }, 404, cors);
+        let sent = 0;
+        for (const row of tokens) {
+          const result = await sendFcmNotification(env, row.token, "NEX AI", "إشعارات NEX أصبحت جاهزة للاختبار.");
+          if (result.ok) sent++;
+          else if (result.invalid) await env.DB.prepare("DELETE FROM push_tokens WHERE token = ?").bind(row.token).run();
+        }
+        return json({ ok: sent > 0, sent, total: tokens.length }, 200, cors);
+      } catch (error) {
+        console.error("NEX FCM test failed", error?.message || "FCMError");
+        return json({ error: error?.message === "FCM_NOT_CONFIGURED" ? "إعداد الإشعارات غير مكتمل." : "تعذر إرسال إشعار الاختبار." }, 502, cors);
+      }
+    }
 
     if (url.pathname === "/api/push/register" && request.method === "POST") {
       if (!env.DB) return json({ error: "قاعدة البيانات غير مربوطة." }, 503, cors);
