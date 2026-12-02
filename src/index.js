@@ -145,10 +145,12 @@ async function answerWithSearchFallback(env, message, history) {
       .slice(-6)
       .map(item => (item.role === "assistant" ? "NEX AI" : "المستخدم") + ": " + item.content.slice(0, 1200))
       .join("\n\n");
-    const input = "سؤال المستخدم: " + message +
+    const today = new Date().toISOString().slice(0, 10);
+    const input = "تاريخ اليوم: " + today +
+      "\nسؤال المستخدم: " + message +
       (transcript ? "\n\nسياق المحادثة:\n" + transcript : "") +
       "\n\nنتائج البحث المسترجعة:\n" + searchContext +
-      "\n\nاكتب إجابة عربية مفيدة ومباشرة اعتماداً حصراً على المعلومات الظاهرة في هذه النتائج. لخّص ما تدعمه المقتطفات، واذكر بوضوح إذا كانت التفاصيل غير كافية أو متعارضة. لا تخترع وقائع أو تواريخ أو أرقاماً، ولا تدّعِ أنك فتحت الصفحات. لا تنشئ روابط جديدة؛ ستُعرض المصادر الأصلية للمستخدم بصورة منفصلة.";
+      "\n\nاكتب إجابة عربية دقيقة ومباشرة بالاعتماد على نتائج البحث فقط. قدّم المعلومات الأحدث ذات الصلة، وانتبه إلى تاريخ نشر الخبر وتاريخ وقوع الحدث ولا تخلط بينهما. في الموضوعات السودانية قدّم المصادر السودانية الموثوقة والجهات الرسمية أو الإنسانية ذات الصلة عندما تظهر ضمن النتائج. فضّل المصادر الأصلية والرسمية، واذكر عند الحاجة إن كانت المعلومة مؤكدة من مصدر واحد فقط أو أن النتائج متعارضة. رتّب الإجابة بعناوين قصيرة عند الحاجة، واذكر التواريخ والأرقام كما وردت دون تخمين. لا تضف حقائق غير موجودة في المقتطفات، ولا تدّعِ أنك فتحت الصفحات أو تحققت مما لم يظهر لك. لا تنشئ روابط جديدة؛ ستُعرض المصادر الأصلية للمستخدم بصورة منفصلة.";
     const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
@@ -182,8 +184,10 @@ async function answerWithGeminiSearch(env, message, history) {
     .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
     .map(item => (item.role === "assistant" ? "NEX AI" : "المستخدم") + ": " + item.content.slice(0, 2000))
     .join("\\n\\n");
-  const input = (transcript ? "سياق المحادثة السابقة:\\n" + transcript + "\\n\\n" : "") +
-    "ابحث على الويب عن السؤال التالي، ثم أجب بالعربية مع ذكر المصادر والروابط: " + message;
+  const today = new Date().toISOString().slice(0, 10);
+  const input = "تاريخ اليوم: " + today + "\\n" +
+    (transcript ? "سياق المحادثة السابقة:\\n" + transcript + "\\n\\n" : "") +
+    "ابحث على الويب عن السؤال التالي وأجب بالعربية. اعتمد على أحدث المعلومات المتاحة، وميّز بين تاريخ نشر المصدر وتاريخ الحدث. فضّل المصادر الأصلية والرسمية والمصادر المحلية الموثوقة، وخصوصاً عند السؤال عن السودان. قارن المصادر في الأخبار والأرقام والقرارات المهمة، ووضّح أي تعارض أو نقص في الأدلة. لا تستخدم معلومات قديمة على أنها حديثة، ولا تخمّن، وأرفق المصادر التي استندت إليها فقط: " + message;
   const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
