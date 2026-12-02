@@ -63,27 +63,39 @@ function cleanSearchText(value) {
     .replace(/\s+/g, " ").trim();
 }
 
+function decodeRssField(value) {
+  return cleanSearchText(String(value || "")
+    .replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/i, "$1")
+    .replace(/&apos;/g, "'"));
+}
+
+function parseNewsRss(xml) {
+  const items = String(xml || "").match(/<item\b[^>]*>[\s\S]*?<\/item>/gi) || [];
+  return items.map(item => {
+    const field = name => {
+      const match = item.match(new RegExp("<" + name + "(?:\\s[^>]*)?>([\\s\\S]*?)<\\/" + name + ">", "i"));
+      return decodeRssField(match?.[1] || "");
+    };
+    const title = field("title");
+    const link = field("link");
+    const description = field("description");
+    const pubDate = field("pubDate");
+    return /^https?:\/\//i.test(link) && title
+      ? { title, url: link, snippet: [description, pubDate ? "تاريخ النشر: " + pubDate : ""].filter(Boolean).join(" | ") }
+      : null;
+  }).filter(Boolean);
+}
+
 async function searchDuckDuckGo(query) {
   const isSudanNews = /السودان|sudan/i.test(query) &&
-    /(أخبار|خبر|آخر|اليوم|مستجد|news|latest|recent|today|الأسبوع)/i.test(query);
+    /(أخبار|خبر|آخر|اليوم|مستجد|news|latest|recent|today|الأسبوع|أبرز)/i.test(query);
   const q = encodeURIComponent(query);
   const engines = [
-    ...(isSudanNews ? [{
-      name: "Bing News RSS",
-      url: "https://www.bing.com/news/search?q=" + encodeURIComponent('Sudan OR السودان') + "&format=rss",
-      parse(xml) {
-        const items = xml.match(/<item\b[^>]*>[\s\S]*?<\/item>/gi) || [];
-        return items.map(item => {
-          const title = cleanSearchText(item.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "");
-          const link = cleanSearchText(item.match(/<link[^>]*>([\s\S]*?)<\/link>/i)?.[1] || "");
-          const description = cleanSearchText(item.match(/<description[^>]*>([\s\S]*?)<\/description>/i)?.[1] || "");
-          const pubDate = cleanSearchText(item.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i)?.[1] || "");
-          return /^https?:\/\//i.test(link) && title
-            ? { title, url: link, snippet: [description, pubDate ? "تاريخ النشر: " + pubDate : ""].filter(Boolean).join(" | ") }
-            : null;
-        }).filter(Boolean);
-      }
-    }] : []),
+    ...(isSudanNews ? [
+      { name: "Google News RSS Arabic", url: "https://news.google.com/rss/search?q=" + encodeURIComponent('(Sudan OR السودان)') + "&hl=ar&gl=SD&ceid=SD:ar", parse: parseNewsRss },
+      { name: "Google News RSS English", url: "https://news.google.com/rss/search?q=" + encodeURIComponent('Sudan') + "&hl=en-US&gl=US&ceid=US:en", parse: parseNewsRss },
+      { name: "Bing News RSS", url: "https://www.bing.com/news/search?q=" + encodeURIComponent('Sudan OR السودان') + "&format=rss", parse: parseNewsRss }
+    ] : []),
     { name: "Bing", url: "https://www.bing.com/search?q=" + q, parse(html) {
       const blocks = html.match(/<li class="b_algo"[\s\S]*?<\/li>/gi) || [];
       return blocks.map(block => {
