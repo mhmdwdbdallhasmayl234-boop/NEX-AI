@@ -409,10 +409,12 @@ async function ensureChatJobsTable(db) {
   try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN citations TEXT").run(); } catch {}
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_chat_jobs_status_created ON chat_jobs(status, created_at)").run();
 }
-async function processChatJobs(env) {
+async function processChatJobs(env, onlyJobId = null) {
   if (!env.DB || !env.GEMINI_API_KEY || !env.FCM_SERVICE_ACCOUNT) return;
   await ensureChatJobsTable(env.DB);
-  const row = await env.DB.prepare("SELECT id, uid, message, history, image, web_search FROM chat_jobs WHERE status = 'pending' ORDER BY created_at LIMIT 1").first();
+  const row = onlyJobId
+    ? await env.DB.prepare("SELECT id, uid, message, history, image, web_search FROM chat_jobs WHERE id = ? AND status = 'pending'").bind(onlyJobId).first()
+    : await env.DB.prepare("SELECT id, uid, message, history, image, web_search FROM chat_jobs WHERE status = 'pending' ORDER BY created_at LIMIT 1").first();
   if (!row) return;
   const claim = await env.DB.prepare("UPDATE chat_jobs SET status = 'processing' WHERE id = ? AND status = 'pending'").bind(row.id).run();
   if (!claim.meta || claim.meta.changes !== 1) return;
@@ -575,6 +577,9 @@ export default {
         const id = crypto.randomUUID();
         await env.DB.prepare("INSERT INTO chat_jobs (id, uid, message, history, image, web_search) VALUES (?, ?, ?, ?, ?, ?)")
           .bind(id, identity.uid, message || "حلّل الصورة المرفقة واشرح ما يظهر فيها.", JSON.stringify(history), image, webSearch ? 1 : 0).run();
+        // Start this exact job immediately; the scheduled trigger remains a recovery path
+        // if the request runtime is interrupted after the job has been saved.
+        if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(processChatJobs(env, id));
         return json({ ok: true, id, status: "pending" }, 201, cors);
       } catch (error) { return json({ error: "تعذر حفظ السؤال للمعالجة بالخلفية." }, 500, cors); }
     }
