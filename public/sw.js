@@ -28,7 +28,7 @@ self.addEventListener("notificationclick", event => {
   }));
 });
 
-const CACHE_NAME = "nex-shell-v12";
+const CACHE_NAME = "nex-shell-v13";
 const APP_SHELL = ["/", "/index.html", "/style.css", "/app.js", "/manifest.webmanifest", "/icons/nex-icon.svg"];
 
 self.addEventListener("install", event => {
