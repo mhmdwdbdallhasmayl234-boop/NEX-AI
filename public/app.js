@@ -82,7 +82,7 @@ async function initNexAuth() {
         avatar.textContent = user.photoURL ? "" : (user.displayName || "مستخدم NEX").trim().charAt(0) || "👤";
         avatar.style.backgroundImage = user.photoURL ? "url('" + user.photoURL.replace(/['()\\\\]/g, "") + "')" : "none";
       }
-      if (user) loadAccountMemory();
+      if (user) { loadAccountMemory(); resumePendingChatJobs(); }
       else if ($("memoryText")) { $("memoryText").value = ""; $("memoryStatus").textContent = "سجّل الدخول لإدارة ذاكرتك."; }
     });
   } catch (error) {
@@ -665,6 +665,84 @@ async function createNexReminder(text) {
   return "تم ضبط تذكيرك بنجاح 🔔\n" + parsed.message + "\nالموعد: " + when;
 }
 
+
+const NEX_PENDING_JOBS_KEY = "nex_pending_chat_jobs_v1";
+function readPendingChatJobs() {
+  try { const value = JSON.parse(localStorage.getItem(NEX_PENDING_JOBS_KEY) || "[]"); return Array.isArray(value) ? value : []; }
+  catch { return []; }
+}
+function savePendingChatJobs(items) {
+  try { localStorage.setItem(NEX_PENDING_JOBS_KEY, JSON.stringify(items.slice(-20))); } catch {}
+}
+function rememberPendingChatJob(job) {
+  const items = readPendingChatJobs().filter(item => item.id !== job.id);
+  items.push(job); savePendingChatJobs(items);
+}
+function forgetPendingChatJob(id) {
+  savePendingChatJobs(readPendingChatJobs().filter(item => item.id !== id));
+}
+async function createBackgroundChatJob(message, chatHistory) {
+  if (!nexUser) throw new Error("سجّل الدخول لاستخدام الردود في الخلفية.");
+  const response = await fetch("/api/chat/jobs", {
+    method: "POST",
+    headers: { "content-type": "application/json", "Authorization": "Bearer " + await nexUser.getIdToken() },
+    body: JSON.stringify({ message, history: chatHistory.slice(-10) }),
+    cache: "no-store"
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.id) throw new Error(data.error || "تعذر إرسال السؤال للمعالجة بالخلفية.");
+  return data.id;
+}
+async function getBackgroundChatJob(id) {
+  const response = await fetch("/api/chat/jobs/" + encodeURIComponent(id), {
+    headers: { "Authorization": "Bearer " + await nexUser.getIdToken() }, cache: "no-store"
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "تعذر متابعة الرد.");
+  return data;
+}
+async function waitForBackgroundChatJob(id, onComplete) {
+  for (let attempt = 0; attempt < 90; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 4000));
+    if (!nexUser) return null;
+    const job = await getBackgroundChatJob(id);
+    if (job.status === "completed" && job.answer) { forgetPendingChatJob(id); onComplete(job.answer); return job.answer; }
+    if (job.status === "failed") { forgetPendingChatJob(id); throw new Error(job.error || "تعذر إكمال الرد."); }
+  }
+  return null;
+}
+async function resumePendingChatJobs() {
+  if (!nexUser) return;
+  const jobs = readPendingChatJobs();
+  for (const job of jobs) {
+    try {
+      const status = await getBackgroundChatJob(job.id);
+      if (status.status === "completed" && status.answer) {
+        const conversation = conversations.find(item => item.id === job.conversationId);
+        if (conversation && !conversation.messages.some(m => m.role === "assistant" && m.jobId === job.id)) {
+          conversation.messages.push({ role: "assistant", content: status.answer, jobId: job.id });
+          conversation.updatedAt = Date.now();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations));
+          if (activeConversationId === job.conversationId) openConversation(job.conversationId);
+        }
+        forgetPendingChatJob(job.id);
+      } else if (status.status === "failed") {
+        forgetPendingChatJob(job.id);
+        toast(status.error || "تعذر إكمال أحد الردود السابقة.");
+      } else {
+        waitForBackgroundChatJob(job.id, answer => {
+          const conversation = conversations.find(item => item.id === job.conversationId);
+          if (!conversation || conversation.messages.some(m => m.role === "assistant" && m.jobId === job.id)) return;
+          conversation.messages.push({ role: "assistant", content: answer, jobId: job.id });
+          conversation.updatedAt = Date.now();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations));
+          if (activeConversationId === job.conversationId) openConversation(job.conversationId);
+        }).catch(error => console.warn("NEX background reply recovery:", error.message));
+      }
+    } catch (error) { console.warn("NEX pending job check:", error.message); }
+  }
+}
+
 async function sendMessage(text) {
   text = String(text || "").trim();
   const imageForRequest = selectedImageData;
@@ -700,15 +778,36 @@ async function sendMessage(text) {
   input.value = ""; input.style.height = "auto"; setBusy(true);
   const pending = addMessage("assistant", "NEX يفكر...");
   pending.querySelector(".bubble").classList.add("typing");
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 58000);
   try {
+    if (!imageForRequest && !$("webSearch").checked && nexUser) {
+      const conversationId = activeConversationId;
+      const jobId = await createBackgroundChatJob(text, history.slice(0, -1));
+      rememberPendingChatJob({ id: jobId, conversationId, createdAt: Date.now() });
+      pending.querySelector(".bubble").textContent = "تم استلام سؤالك. سيواصل NEX العمل حتى لو أغلقت التطبيق، وسنرسل لك إشعاراً عند اكتمال الرد. ⏳";
+      pending.querySelector(".bubble").classList.remove("typing");
+      const answer = await waitForBackgroundChatJob(jobId, value => {
+        pending.querySelector(".bubble").textContent = value;
+        addCopyButton(pending.querySelector(".bubble"), value);
+        addSpeakButton(pending.querySelector(".bubble"), value);
+        if (activeConversationId === conversationId) {
+          history.push({ role: "assistant", content: value });
+          persistConversation();
+        } else {
+          const item = conversations.find(x => x.id === conversationId);
+          if (item) { item.messages.push({ role: "assistant", content: value, jobId }); localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations)); }
+        }
+      });
+      if (answer) {
+        pending.querySelector(".bubble").classList.remove("typing");
+        if (autoSpeakReplies) speakReply(answer);
+      }
+      return;
+    }
     const chatHeaders = { "content-type": "application/json" };
     if (nexUser) chatHeaders.Authorization = "Bearer " + await nexUser.getIdToken();
     const response = await fetch("/api/chat", {
       method: "POST", headers: chatHeaders,
       body: JSON.stringify({ message: text, image: imageForRequest || undefined, history: history.slice(0, -1), webSearch: $("webSearch").checked }),
-      signal: controller.signal,
       cache: "no-store"
     });
     const data = await response.json().catch(() => ({}));
