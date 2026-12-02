@@ -96,6 +96,12 @@
           <small id="memoryStatus">الذاكرة لا تُحفظ إلا بعد ضغطك على زر الحفظ.</small>
         </div>
         <div class="settings-panel">
+          <h3>🔔 إشعارات NEX AI</h3>
+          <p>فعّل الإشعارات على هذا الجهاز لتجهيز تنبيهات الردود والتذكيرات.</p>
+          <button type="button" id="enableNotificationsButton" class="email-auth">🔔 تفعيل إشعارات NEX</button>
+          <small>يمكنك إيقاف الإشعارات لاحقاً من إعدادات المتصفح.</small>
+        </div>
+        <div class="settings-panel">
           <h3>⚙️ إعدادات NEX AI</h3>
           <label class="setting-row"><span>الردود الصوتية التلقائية</span><input type="checkbox" id="profileVoiceSetting"></label>
           <label class="setting-row"><span>الوضع الفاتح</span><input type="checkbox" id="profileLightSetting"></label>
@@ -116,6 +122,7 @@
   <div class="toast" id="toast" role="status"></div>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
   <script src="/app.js" defer></script>
 
   <script>
