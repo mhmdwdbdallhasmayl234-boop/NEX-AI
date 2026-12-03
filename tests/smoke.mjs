@@ -134,7 +134,7 @@ try {
   const fallbackBody = await searchedFallback.json();
   assert.equal(fallbackBody.provider, "duckduckgo");
   assert.match(fallbackBody.answer, /نتيجة البحث الاحتياطي/);
-  assert.equal(calls, 4);
+  assert.equal(calls, 5, "parallel fallback should try all providers and then summarize");
 } finally {
   globalThis.fetch = fallbackSearchOriginalFetch;
 }
