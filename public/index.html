@@ -83,33 +83,33 @@
       <div id="profilePanel" class="profile-panel" hidden>
         <div class="profile-avatar" id="profileAvatar">👤</div>
         <div class="profile-summary"><strong id="profileName">مستخدم NEX</strong><small id="profileEmail"></small></div>
-        <div class="profile-fields">
+        <details class="settings-panel profile-edit-panel"><summary>👤 تعديل الملف الشخصي</summary><div class="profile-fields">
           <label>اسمك الظاهر<input id="profileNameInput" type="text" maxlength="50" placeholder="اكتب اسمك"></label>
           <label>رابط صورتك الشخصية (اختياري)<input id="profilePhotoInput" type="url" placeholder="https://..."></label>
           <button type="button" id="saveProfileButton" class="email-auth">حفظ الملف الشخصي</button>
-        </div>
-        <div class="settings-panel">
-          <h3>🧠 ذاكرة NEX الشخصية</h3>
+        </div></details>
+        <details class="settings-panel">
+          <summary>🧠 ذاكرة NEX الشخصية</summary>
           <p>اكتب المعلومات التي تسمح لـ NEX بتذكرها، مثل اهتماماتك وأهدافك ومشاريعك. هذه الذاكرة خاصة بحسابك ويمكنك تعديلها أو حذفها.</p>
           <label>ما الذي تريد أن يتذكره NEX؟<textarea id="memoryText" rows="5" maxlength="5000" placeholder="مثال: اسمي ...، أعمل على مشروع ...، أهتم بـ ..."></textarea></label>
           <button type="button" id="saveMemoryButton" class="email-auth">حفظ الذاكرة</button>
           <button type="button" id="deleteMemoryButton" class="logout-button">حذف الذاكرة</button>
           <small id="memoryStatus">الذاكرة لا تُحفظ إلا بعد ضغطك على زر الحفظ.</small>
-        </div>
-        <div class="settings-panel">
-          <h3>🔔 إشعارات NEX AI</h3>
+        </details>
+        <details class="settings-panel">
+          <summary>🔔 إشعارات NEX AI</summary>
           <p>فعّل الإشعارات على هذا الجهاز لتجهيز تنبيهات الردود والتذكيرات.</p>
           <button type="button" id="enableNotificationsButton" class="email-auth">🔔 تفعيل إشعارات NEX</button>
           <button type="button" id="testNotificationsButton" class="email-auth">إرسال إشعار تجريبي</button>
           <small>يمكنك إيقاف الإشعارات لاحقاً من إعدادات المتصفح.</small>
-        </div>
-        <div class="settings-panel">
-          <h3>⚙️ إعدادات NEX AI</h3>
+        </details>
+        <details class="settings-panel">
+          <summary>⚙️ إعدادات NEX AI</summary>
           <label class="setting-row"><span>الردود الصوتية التلقائية</span><input type="checkbox" id="profileVoiceSetting"></label>
           <label class="setting-row"><span>الوضع الفاتح</span><input type="checkbox" id="profileLightSetting"></label>
           <label class="setting-row"><span>اللغة الإنجليزية</span><input type="checkbox" id="profileEnglishSetting"></label>
           <small>تُحفظ هذه التفضيلات على هذا الجهاز حالياً.</small>
-        </div>
+        </details>
       </div>
       <button type="button" id="googleAuthButton" class="google-auth">متابعة باستخدام Google</button>
       <div class="account-divider">أو بالبريد الإلكتروني</div>
