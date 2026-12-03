@@ -393,3 +393,39 @@ body.light-mode .account-card .settings-panel input{
 .copy-message:active{transform:scale(.97)}
 .copy-message:focus-visible{outline:2px solid #8294ff;outline-offset:2px}
 body.light-mode .copy-message{background:#e7eefb;color:#263b69;border-color:#c4d1e8}
+
+
+/* NEX 2.0 — compact, modern account and settings experience */
+.account-card{width:min(400px,100%);padding:18px 16px 16px;border-radius:18px}
+.account-mark{width:42px;height:42px;margin-bottom:8px;font-size:23px}
+.account-card h2{font-size:19px;margin:5px 0}
+.account-card>p{font-size:11px;margin:4px 0 10px}
+.profile-panel{margin:10px 0 8px;padding-top:12px;border-top:1px solid var(--line,#344866)}
+.profile-avatar{width:52px;height:52px;margin-bottom:7px}
+.profile-summary{margin-bottom:9px}
+.profile-summary strong{font-size:14px}
+.profile-summary small{font-size:10px}
+.account-card details.settings-panel{margin:8px 0 0;padding:0;border:1px solid #344866;border-radius:12px;background:#0c1424;overflow:hidden}
+.account-card details.settings-panel>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:10px 12px;color:#eaf0ff;font-size:12px;font-weight:700;cursor:pointer;list-style:none;touch-action:manipulation}
+.account-card details.settings-panel>summary::-webkit-details-marker{display:none}
+.account-card details.settings-panel>summary::after{content:"＋";color:#9eafff;font-size:16px;line-height:1}
+.account-card details.settings-panel[open]>summary::after{content:"−"}
+.account-card details.settings-panel[open]>summary{border-bottom:1px solid #26344b;background:#111d31}
+.account-card details.settings-panel>*:not(summary){margin-inline:12px}
+.account-card details.settings-panel>p{margin-top:10px;margin-bottom:8px;color:#9eacc6;font-size:11px;line-height:1.65}
+.account-card .profile-fields label{font-size:11px;margin-top:8px}
+.account-card .profile-fields input,.account-card details.settings-panel textarea{min-height:40px;padding:9px 10px;font-size:14px}
+.account-card details.settings-panel textarea{min-height:88px}
+.account-card details.settings-panel button{min-height:38px;padding:8px 11px;margin-top:8px;margin-bottom:8px;font-size:12px}
+.account-card details.settings-panel>small{display:block;margin-top:5px;margin-bottom:10px;font-size:10px;line-height:1.5}
+.account-card .setting-row{min-height:42px;padding:7px 0;font-size:11px}
+.account-card .setting-row input{width:18px;min-height:18px}
+.account-card .google-auth,.account-card .email-auth,.account-card .logout-button{min-height:42px;padding:9px 12px}
+body.light-mode .account-card details.settings-panel{background:#f7f9fd;border-color:#d6deec}
+body.light-mode .account-card details.settings-panel>summary{color:#17233a}
+body.light-mode .account-card details.settings-panel[open]>summary{background:#edf2fb;border-color:#d6deec}
+@media(max-width:480px){
+ .account-card{width:100%;padding:14px 12px 14px;border-radius:15px}
+ .account-card h2{font-size:18px}
+ .account-card details.settings-panel>summary{min-height:42px;padding:9px 11px}
+}
