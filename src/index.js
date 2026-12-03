@@ -249,7 +249,7 @@ async function callGeminiVision(env, message, imageDataUrl) {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION + "\\nحلّل الصور المرفقة بدقة، واذكر ما لا يمكنك الجزم به." }] },
+      systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION + "\\nأنت محلل صور دقيق. صف العناصر الظاهرة والعلاقات بينها، واقرأ النصوص الواضحة كما هي، وحلّل الجداول والرسوم عند وجودها. افصل بين ما تراه فعلاً وما تستنتجه، ولا تخمّن النص غير المقروء أو التفاصيل غير المؤكدة." }] },
       contents: [{ role: "user", parts: [
         { text: message || "حلّل هذه الصورة واشرح ما يظهر فيها." },
         { inlineData: { mimeType, data: base64 } }
@@ -752,7 +752,7 @@ export default {
                 system_instruction: "You are an expert image-prompt engineer. Preserve user intent exactly. Never omit or replace requested objects. Output only one concise, concrete image-generation prompt.",
                 store: false
               }),
-              signal: AbortSignal.timeout(15000)
+              signal: AbortSignal.timeout(8000)
             });
             const enhancePayload = await enhanceResponse.json().catch(() => ({}));
             const enhanced = extractOutput(enhancePayload);
@@ -765,18 +765,38 @@ export default {
             console.warn("NEX image prompt enhancement failed; using original prompt", enhanceError?.name || "EnhancementError");
           }
         }
-        const result = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
-          prompt: imagePrompt,
-          steps: 4
+        // FLUX.2 Klein 4B improves prompt adherence and visual detail over FLUX.1 Schnell.
+        const imageForm = new FormData();
+        imageForm.append("prompt", imagePrompt);
+        imageForm.append("width", "1024");
+        imageForm.append("height", "1024");
+        const serializedImageForm = new Response(imageForm);
+        const result = await env.AI.run("@cf/black-forest-labs/flux-2-klein-4b", {
+          multipart: {
+            body: serializedImageForm.body,
+            contentType: serializedImageForm.headers.get("content-type")
+          }
         });
-        if (!result?.image || typeof result.image !== "string") {
+        if (!result?.image) {
           console.error("NEX image model returned no image");
           return json({ error: "لم يُرجع محرك الصور صورة. حاول بوصف آخر." }, 502, cors);
         }
+        let generatedImage = result.image;
+        if (generatedImage instanceof Uint8Array || generatedImage instanceof ArrayBuffer) {
+          const bytes = generatedImage instanceof Uint8Array ? generatedImage : new Uint8Array(generatedImage);
+          let binary = "";
+          for (let i = 0; i < bytes.length; i += 0x8000) {
+            binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+          }
+          generatedImage = btoa(binary);
+        }
+        if (typeof generatedImage !== "string") {
+          return json({ error: "صيغة الصورة الناتجة غير مدعومة حالياً." }, 502, cors);
+        }
         return json({
-          image: result.image,
+          image: generatedImage,
           mimeType: "image/jpeg",
-          model: "@cf/black-forest-labs/flux-1-schnell"
+          model: "@cf/black-forest-labs/flux-2-klein-4b"
         }, 200, cors);
       } catch (error) {
         console.error(`NEX_IMAGE_ERROR: ${(error?.name || "AIError")}: ${String(error?.message || error || "No error message").slice(0, 500)}`);
