@@ -129,32 +129,32 @@ async function searchDuckDuckGo(query) {
       }).filter(Boolean);
     }}
   ];
-  let lastError = "لم تُرجع محركات البحث نتائج.";
-  for (const engine of engines) {
-    try {
-      const response = await fetch(engine.url, {
-        headers: {
-          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
-          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-          "accept-language": "ar,en-US;q=0.9,en;q=0.8"
-        },
-        signal: AbortSignal.timeout(10000)
-      });
-      if (!response.ok) { lastError = engine.name + " HTTP " + response.status; continue; }
-      const html = await response.text();
-      if (/captcha|unusual traffic|anomaly|automated queries/i.test(html)) {
-        lastError = engine.name + " طلب تحققاً آلياً.";
-        continue;
-      }
-      const found = engine.parse(html);
-      const results = [...new Map(found.filter(x => x?.url && x.title).map(x => [x.url, x])).values()].slice(0, 6);
-      if (results.length) return results;
-      lastError = engine.name + " استجاب دون نتائج قابلة للاستخراج.";
-    } catch (error) {
-      lastError = engine.name + (error?.name === "TimeoutError" ? " انتهت مهلة الاتصال." : " تعذر الاتصال.");
+  const attempts = engines.map(async engine => {
+    const response = await fetch(engine.url, {
+      headers: {
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+        "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "accept-language": "ar,en-US;q=0.9,en;q=0.8"
+      },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) throw new Error(engine.name + " HTTP " + response.status);
+    const html = await response.text();
+    if (/captcha|unusual traffic|anomaly|automated queries/i.test(html)) {
+      throw new Error(engine.name + " طلب تحققاً آلياً.");
     }
+    const found = engine.parse(html);
+    const results = [...new Map(found.filter(x => x?.url && x.title).map(x => [x.url, x])).values()].slice(0, 6);
+    if (!results.length) throw new Error(engine.name + " لم يُرجع نتائج قابلة للاستخراج.");
+    return results;
+  });
+  try {
+    // Query fallback providers concurrently; return as soon as one yields usable results.
+    return await Promise.any(attempts);
+  } catch (error) {
+    const reasons = error?.errors || [];
+    throw new Error(reasons.map(item => item?.message).filter(Boolean).join(" | ") || "لم تُرجع محركات البحث نتائج.");
   }
-  throw new Error(lastError);
 }
 
 async function answerWithSearchFallback(env, message, history) {
@@ -190,7 +190,7 @@ async function answerWithSearchFallback(env, message, history) {
         system_instruction: SYSTEM_INSTRUCTION,
         store: false
       }),
-      signal: AbortSignal.timeout(25000)
+      signal: AbortSignal.timeout(15000)
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload?.error?.message || ("Gemini summary HTTP " + response.status));
@@ -228,7 +228,7 @@ async function answerWithGeminiSearch(env, message, history) {
       tools: [{ type: "google_search" }],
       store: false
     }),
-    signal: AbortSignal.timeout(35000)
+    signal: AbortSignal.timeout(20000)
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload?.error?.message || ("Gemini Search HTTP " + response.status));
