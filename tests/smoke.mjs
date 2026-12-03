@@ -5,8 +5,9 @@ const env = {
   GEMINI_API_KEY: "test-key",
   OPENROUTER_API_KEY: "test-openrouter-key",
   AI: { run: async (model, input) => {
-    assert.equal(model, "@cf/black-forest-labs/flux-1-schnell");
-    assert.equal(input.steps, 4);
+    assert.equal(model, "@cf/black-forest-labs/flux-2-klein-4b");
+    assert.ok(input.multipart?.body, "image model should receive multipart form data");
+    assert.match(input.multipart.contentType, /^multipart\/form-data;\s*boundary=/i);
     return { image: "dGVzdC1pbWFnZQ==" };
   } },
   ASSETS: { fetch: async () => new Response("asset-ok", { status: 200 }) }
@@ -27,7 +28,7 @@ const generated = await worker.fetch(new Request("https://nex.test/api/image", {
 assert.equal(generated.status, 200, "image generation should return 200");
 const generatedBody = await generated.json();
 assert.equal(generatedBody.image, "dGVzdC1pbWFnZQ==");
-assert.equal(generatedBody.model, "@cf/black-forest-labs/flux-1-schnell");
+assert.equal(generatedBody.model, "@cf/black-forest-labs/flux-2-klein-4b");
 
 const emptyImagePrompt = await worker.fetch(new Request("https://nex.test/api/image", {
   method: "POST", headers: { "content-type": "application/json" },
@@ -133,7 +134,7 @@ try {
   const fallbackBody = await searchedFallback.json();
   assert.equal(fallbackBody.provider, "duckduckgo");
   assert.match(fallbackBody.answer, /نتيجة البحث الاحتياطي/);
-  assert.equal(calls, 4);
+  assert.equal(calls, 5, "parallel fallback should try all providers and then summarize");
 } finally {
   globalThis.fetch = fallbackSearchOriginalFetch;
 }
