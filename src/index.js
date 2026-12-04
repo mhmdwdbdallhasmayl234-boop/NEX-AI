@@ -21,6 +21,34 @@ function corsHeaders(request) {
   };
 }
 
+/**
+ * Atomic per-IP rate limit for provider-cost routes.
+ * The client IP is hashed before storage; raw IP addresses are never persisted.
+ */
+async function enforceApiRateLimit(env, request, route, limit, windowSeconds = 60) {
+  if (!env.DB) return { ok: false, unavailable: true };
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(route + ":" + ip));
+  const key = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const now = Math.floor(Date.now() / 1000);
+  const windowStart = Math.floor(now / windowSeconds) * windowSeconds;
+  try {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS api_rate_limits (id TEXT PRIMARY KEY, window_start INTEGER NOT NULL, hits INTEGER NOT NULL DEFAULT 0)").run();
+    const row = await env.DB.prepare(
+      "INSERT INTO api_rate_limits (id, window_start, hits) VALUES (?, ?, 1) " +
+      "ON CONFLICT(id) DO UPDATE SET hits = hits + 1 RETURNING hits"
+    ).bind(key + ":" + windowStart, windowStart).first();
+    if (now % 300 < 2) {
+      await env.DB.prepare("DELETE FROM api_rate_limits WHERE window_start < ?").bind(now - 86400).run();
+    }
+    const hits = Number(row?.hits || 0);
+    return { ok: hits <= limit, retryAfter: Math.max(1, windowStart + windowSeconds - now) };
+  } catch (error) {
+    console.error("NEX rate-limit storage unavailable", error?.message || "RateLimitError");
+    return { ok: false, unavailable: true };
+  }
+}
+
 
 async function callOpenRouter(env, message, history) {
   if (!env.OPENROUTER_API_KEY) return { ok: false, status: 503, error: "OpenRouter key is not configured." };
@@ -572,6 +600,24 @@ export default {
 
 
 
+
+    const ratePolicy = {
+      "/api/chat": 12,
+      "/api/chat/jobs": 12,
+      "/api/image": 3,
+      "/api/image/edit": 2
+    };
+    if (request.method === "POST" && Object.prototype.hasOwnProperty.call(ratePolicy, url.pathname)) {
+      const limit = await enforceApiRateLimit(env, request, url.pathname, ratePolicy[url.pathname], 60);
+      if (limit.unavailable) {
+        return json({ error: "حماية الاستخدام غير متاحة مؤقتاً. حاول بعد قليل." }, 503, cors);
+      }
+      if (!limit.ok) {
+        return json({ error: "وصلت إلى الحد المؤقت للطلبات. انتظر قليلاً ثم أعد المحاولة." }, 429, {
+          ...cors, "retry-after": String(limit.retryAfter)
+        });
+      }
+    }
 
     if (url.pathname === "/api/reminders" && request.method === "POST") {
       if (!env.DB) return json({ error: "قاعدة البيانات غير مربوطة." }, 503, cors);
