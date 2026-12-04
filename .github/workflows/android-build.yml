@@ -1,0 +1,65 @@
+name: Build NEX AI Android (debug)
+
+on:
+  workflow_dispatch:
+    inputs:
+      application_id:
+        description: "Exact existing package/application ID from the Uptodown rejected listing"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      NEX_ANDROID_APP_ID: ${{ inputs.application_id }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Validate existing application ID
+        shell: bash
+        run: |
+          if [[ ! "$NEX_ANDROID_APP_ID" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]]; then
+            echo "::error::Enter the exact Android package ID, for example com.example.app. Do not use a display name or URL."
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Prepare local web app
+        run: |
+          npm install
+          npm run prepare:web
+
+      - name: Generate and sync Android project
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nex-ai-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
