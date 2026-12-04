@@ -6,6 +6,7 @@ on:
       application_id:
         description: "Exact existing package/application ID from the Uptodown rejected listing"
         required: true
+        default: "dev.workers.mhmdwdbdallhasmayl234.nex_robin_2026.twa"
         type: string
 
 permissions:
