@@ -593,6 +593,14 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
     const url = new URL(request.url);
+
+    // Reject oversized API payloads before JSON parsing or provider work.
+    if (request.method === "POST" && url.pathname.startsWith("/api/")) {
+      const declaredLength = Number(request.headers.get("Content-Length") || 0);
+      if (declaredLength > 7000000) {
+        return json({ error: "حجم الطلب كبير جداً. قلّل حجم الصورة أو البيانات ثم أعد المحاولة." }, 413, cors);
+      }
+    }
     if (url.pathname === "/api/health" && request.method === "GET") {
       return json({
         ok: true, app: "NEX AI", model: MODEL, api: "interactions",
@@ -930,7 +938,7 @@ export default {
             stage: "gemini-vision", providerStatus: vision.response.status
           }, vision.response.status === 429 ? 429 : 502, cors);
           if (!vision.answer) return json({ error: "لم يصل رد واضح من محلل الصور." }, 502, cors);
-          return json({ answer: vision.answer, citations: [], model: "gemini-2.0-flash", provider: "gemini-vision" }, 200, cors);
+          return json({ answer: vision.answer, citations: [], model: "gemini-3.5-flash", provider: "gemini-vision" }, 200, cors);
         } catch (error) {
           return json({ error: "تعذر الاتصال بخدمة تحليل الصور.", stage: "vision-network" }, 502, cors);
         }
