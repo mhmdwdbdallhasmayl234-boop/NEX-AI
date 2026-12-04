@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: process.env.NEX_ANDROID_APP_ID || 'com.nexai.robin',
+  appId: process.env.NEX_ANDROID_APP_ID || 'dev.workers.mhmdwdbdallhasmayl234.nex_robin_2026.twa',
   appName: 'NEX AI',
   webDir: 'www',
   bundledWebRuntime: false,
