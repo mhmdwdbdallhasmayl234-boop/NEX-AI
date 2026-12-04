@@ -201,10 +201,10 @@ async function answerWithSearchFallback(env, message, history) {
     console.warn("NEX search summary unavailable; returning raw results", summaryError?.message || "SummaryError");
   }
 
-  const answer = "تعذر تشغيل نموذج الذكاء الاصطناعي لتلخيص البحث حالياً، لكن عثرت على نتائج ويب فعلية.\\n\\n" +
-    results.map((r, i) => (i + 1) + ". " + (r.title || "نتيجة بحث") + "\\n" +
-      (r.snippet || "لم يتوفر وصف مختصر لهذه النتيجة.") + "\\nالرابط: " + r.url).join("\\n\\n") +
-    "\\n\\nهذه مقتطفات من نتائج البحث وليست ملخصاً تحقق منه نموذج ذكاء اصطناعي. افتح الروابط للتأكد من التفاصيل.";
+  const answer = "تعذر تشغيل نموذج الذكاء الاصطناعي لتلخيص البحث حالياً، لكن عثرت على نتائج ويب فعلية.\n\n" +
+    results.map((r, i) => (i + 1) + ". " + (r.title || "نتيجة بحث") + "\n" +
+      (r.snippet || "لم يتوفر وصف مختصر لهذه النتيجة.") + "\nالرابط: " + r.url).join("\n\n") +
+    "\n\nهذه مقتطفات من نتائج البحث وليست ملخصاً تحقق منه نموذج ذكاء اصطناعي. افتح الروابط للتأكد من التفاصيل.";
   return { ok: true, answer, citations, model: "web-search-only", provider: "duckduckgo" };
 }
 
@@ -213,10 +213,10 @@ async function answerWithGeminiSearch(env, message, history) {
   const transcript = history
     .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
     .map(item => (item.role === "assistant" ? "NEX AI" : "المستخدم") + ": " + item.content.slice(0, 2000))
-    .join("\\n\\n");
+    .join("\n\n");
   const today = new Date().toISOString().slice(0, 10);
-  const input = "تاريخ اليوم: " + today + "\\n" +
-    (transcript ? "سياق المحادثة السابقة:\\n" + transcript + "\\n\\n" : "") +
+  const input = "تاريخ اليوم: " + today + "\n" +
+    (transcript ? "سياق المحادثة السابقة:\n" + transcript + "\n\n" : "") +
     "ابحث فعلياً على الويب عن السؤال وأجب بالعربية. إذا كان السؤال عن أخبار أو آخر المستجدات: ابحث عن تقارير منشورة خلال أحدث 7 أيام حتى تاريخ اليوم، ولا تخلط تاريخ النشر بتاريخ وقوع الحدث. لا تكتب ملخصاً عاماً من نوع (تتناول التغطيات...)؛ اعرض من 3 إلى 6 أخبار أو وقائع محددة فقط إذا وجدت نتائج موثوقة. لكل خبر اذكر: عنواناً واضحاً، تاريخ النشر كما ورد في المصدر، تاريخ الحدث إن كان مختلفاً ومتاحاً، ملخصاً موجزاً، ثم اربطه بمصدره الأصلي. إذا لم يظهر تاريخ النشر فاكتب (تاريخ النشر غير ظاهر)، ولا تخمّن التاريخ. أعطِ الأولوية للمصادر الأصلية والرسمية والوكالات والصحف المعروفة، وللمصادر السودانية الموثوقة والجهات الإنسانية عند تناول السودان. لا تذكر أسماء مؤسسات لمجرد أنها معروفة ما لم تكن قد عثرت على تقرير محدد منها. قارن الأخبار المهمة، وصرّح بالتعارض أو بأن الخبر مؤكد من مصدر واحد فقط. استبعد الصفحات العامة والنتائج القديمة وغير المرتبطة. إذا لم تجد أخباراً حديثة كافية، قل ذلك صراحة ولا تملأ الإجابة بكلام عام. في الأسئلة غير الإخبارية أجب مباشرة مع إسناد الادعاءات المهمة إلى المصادر. لا تخترع معلومات أو تواريخ أو روابط، واستخدم فقط المصادر التي ظهرت فعلاً في نتائج البحث. سؤال المستخدم: " + message;
   const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
     method: "POST",
@@ -249,7 +249,7 @@ async function callGeminiVision(env, message, imageDataUrl) {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION + "\\nأنت محلل صور دقيق. صف العناصر الظاهرة والعلاقات بينها، واقرأ النصوص الواضحة كما هي، وحلّل الجداول والرسوم عند وجودها. افصل بين ما تراه فعلاً وما تستنتجه، ولا تخمّن النص غير المقروء أو التفاصيل غير المؤكدة." }] },
+      systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION + "\nأنت محلل صور دقيق. صف العناصر الظاهرة والعلاقات بينها، واقرأ النصوص الواضحة كما هي، وحلّل الجداول والرسوم عند وجودها. افصل بين ما تراه فعلاً وما تستنتجه، ولا تخمّن النص غير المقروء أو التفاصيل غير المؤكدة." }] },
       contents: [{ role: "user", parts: [
         { text: message || "حلّل هذه الصورة واشرح ما يظهر فيها." },
         { inlineData: { mimeType, data: base64 } }
