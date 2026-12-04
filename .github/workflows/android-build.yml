@@ -1,6 +1,14 @@
 name: Build NEX AI Android (debug)
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'capacitor.config.ts'
+      - '.github/workflows/android-build.yml'
   workflow_dispatch:
     inputs:
       application_id:
@@ -16,7 +24,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      NEX_ANDROID_APP_ID: ${{ inputs.application_id }}
+      NEX_ANDROID_APP_ID: ${{ inputs.application_id || 'dev.workers.mhmdwdbdallhasmayl234.nex_robin_2026.twa' }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
