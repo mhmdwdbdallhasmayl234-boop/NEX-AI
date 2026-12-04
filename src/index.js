@@ -21,6 +21,8 @@ function corsHeaders(request) {
   };
 }
 
+let rateLimitTableReady = false;
+
 /**
  * Atomic per-IP rate limit for provider-cost routes.
  * The client IP is hashed before storage; raw IP addresses are never persisted.
@@ -33,7 +35,10 @@ async function enforceApiRateLimit(env, request, route, limit, windowSeconds = 6
   const now = Math.floor(Date.now() / 1000);
   const windowStart = Math.floor(now / windowSeconds) * windowSeconds;
   try {
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS api_rate_limits (id TEXT PRIMARY KEY, window_start INTEGER NOT NULL, hits INTEGER NOT NULL DEFAULT 0)").run();
+    if (!rateLimitTableReady) {
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS api_rate_limits (id TEXT PRIMARY KEY, window_start INTEGER NOT NULL, hits INTEGER NOT NULL DEFAULT 0)").run();
+      rateLimitTableReady = true;
+    }
     const row = await env.DB.prepare(
       "INSERT INTO api_rate_limits (id, window_start, hits) VALUES (?, ?, 1) " +
       "ON CONFLICT(id) DO UPDATE SET hits = hits + 1 RETURNING hits"
