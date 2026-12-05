@@ -14,7 +14,6 @@ on:
       application_id:
         description: "Exact existing package/application ID from the Uptodown rejected listing"
         required: true
-        default: "dev.workers.mhmdwdbdallhasmayl234.nex_robin_2026.twa"
         type: string
 
 permissions:
@@ -29,7 +28,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Validate existing application ID
+      - name: Validate package ID input
         shell: bash
         run: |
           if [[ ! "$NEX_ANDROID_APP_ID" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]]; then
@@ -74,7 +73,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: nex-ai-android-debug-apk
+          name: nex-ai-android-preview-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
