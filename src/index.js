@@ -727,6 +727,30 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/account" && request.method === "DELETE") {
+      if (!env.DB) return json({ error: "قاعدة بيانات الحساب غير متاحة حالياً." }, 503, cors);
+      let identity;
+      try { identity = await verifyFirebaseToken(request); }
+      catch { return json({ error: "جلسة الدخول غير صالحة. سجّل الدخول مجدداً." }, 401, cors); }
+      if (!identity) return json({ error: "سجّل الدخول أولاً لحذف الحساب." }, 401, cors);
+      try {
+        await ensureMemoryTable(env.DB);
+        await ensureChatJobsTable(env.DB);
+        await ensureReminderTable(env.DB);
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_tokens (uid TEXT NOT NULL, token TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(uid, token))").run();
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM user_memory WHERE uid = ?").bind(identity.uid),
+          env.DB.prepare("DELETE FROM chat_jobs WHERE uid = ?").bind(identity.uid),
+          env.DB.prepare("DELETE FROM reminders WHERE uid = ?").bind(identity.uid),
+          env.DB.prepare("DELETE FROM push_tokens WHERE uid = ?").bind(identity.uid)
+        ]);
+        return json({ ok: true, accountDataDeleted: true }, 200, cors);
+      } catch (error) {
+        console.error("NEX account data deletion failed", error?.message || "AccountDeletionError");
+        return json({ error: "تعذر حذف بيانات الحساب من الخادم. لم يتم إكمال طلب الحذف." }, 500, cors);
+      }
+    }
+
     if (url.pathname === "/api/image" && request.method === "POST") {
       if (!env.AI || typeof env.AI.run !== "function") {
         return json({ error: "محرك الصور غير مربوط بعد. أضف AI binding في إعدادات Cloudflare." }, 503, cors);
