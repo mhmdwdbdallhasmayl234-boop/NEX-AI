@@ -476,12 +476,24 @@ async function sendFcmNotification(env, token, title, body, data = {}) {
 }
 
 
+let chatJobsTablePromise = null;
 async function ensureChatJobsTable(db) {
-  await db.prepare("CREATE TABLE IF NOT EXISTS chat_jobs (id TEXT PRIMARY KEY, uid TEXT NOT NULL, message TEXT NOT NULL, history TEXT NOT NULL DEFAULT '[]', image TEXT, web_search INTEGER NOT NULL DEFAULT 0, citations TEXT, status TEXT NOT NULL DEFAULT 'pending', answer TEXT, error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, completed_at TEXT)").run();
-  try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN image TEXT").run(); } catch {}
-  try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN web_search INTEGER NOT NULL DEFAULT 0").run(); } catch {}
-  try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN citations TEXT").run(); } catch {}
-  await db.prepare("CREATE INDEX IF NOT EXISTS idx_chat_jobs_status_created ON chat_jobs(status, created_at)").run();
+  // Run schema setup once per Worker isolate instead of repeating DDL on every poll/job.
+  if (!chatJobsTablePromise) {
+    chatJobsTablePromise = (async () => {
+      await db.prepare("CREATE TABLE IF NOT EXISTS chat_jobs (id TEXT PRIMARY KEY, uid TEXT NOT NULL, message TEXT NOT NULL, history TEXT NOT NULL DEFAULT '[]', image TEXT, web_search INTEGER NOT NULL DEFAULT 0, citations TEXT, status TEXT NOT NULL DEFAULT 'pending', answer TEXT, error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, completed_at TEXT)").run();
+      try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN image TEXT").run(); } catch {}
+      try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN web_search INTEGER NOT NULL DEFAULT 0").run(); } catch {}
+      try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN citations TEXT").run(); } catch {}
+      await db.prepare("CREATE INDEX IF NOT EXISTS idx_chat_jobs_status_created ON chat_jobs(status, created_at)").run();
+    })();
+  }
+  try {
+    await chatJobsTablePromise;
+  } catch (error) {
+    chatJobsTablePromise = null;
+    throw error;
+  }
 }
 async function processChatJobs(env, onlyJobId = null) {
   if (!env.DB || !env.GEMINI_API_KEY || !env.FCM_SERVICE_ACCOUNT) return;
