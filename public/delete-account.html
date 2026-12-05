@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090E1B">
+<title>حذف الحساب والبيانات | NEX AI</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#090e1b;color:#edf2ff;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;display:grid;place-items:center;padding:20px}.card{width:min(100%,460px);padding:26px;border:1px solid #263750;border-radius:20px;background:#101a2c;box-shadow:0 18px 60px #0005}h1{font-size:23px;margin:0 0 10px}p{color:#aebbd2;line-height:1.8;font-size:14px}label{display:block;margin:14px 0 6px;font-size:13px}input,button{width:100%;min-height:46px;border-radius:11px;padding:11px 13px;font:inherit}input{border:1px solid #40516c;background:#0a1322;color:#fff}button{border:0;margin-top:12px;background:#536dff;color:white;font-weight:700;cursor:pointer}button.secondary{background:#24334c}button.danger{background:#a63246}button:disabled{opacity:.6;cursor:wait}.status{min-height:44px;margin-top:14px;padding:10px;border-radius:10px;background:#0a1322;color:#c6d3eb;font-size:13px;line-height:1.7}.warning{color:#ffc6cc}.back{display:inline-block;margin-top:16px;color:#aabaff;text-decoration:none;font-size:13px}
+</style>
+</head>
+<body>
+<main class="card">
+<h1>حذف حساب NEX AI وبياناته</h1>
+<p>تتيح هذه الصفحة طلب حذف حسابك. سجّل الدخول بالحساب الذي تريد حذفه، ثم اضغط زر الحذف. سيحذف NEX بيانات الحساب المخزنة لديه، ثم يطلب حذف حساب المصادقة من Firebase.</p>
+<p class="warning">الحذف نهائي ولا يمكن التراجع عنه. ستُحذف الذاكرة الشخصية والتذكيرات ومهام المحادثات ورموز الإشعارات. كما سيُحذف الحساب من Firebase، وتُزال المحادثات والإعدادات المحفوظة محلياً على هذا الجهاز.</p>
+<label for="email">البريد الإلكتروني</label>
+<input id="email" type="email" autocomplete="username" placeholder="name@example.com">
+<label for="password">كلمة المرور</label>
+<input id="password" type="password" autocomplete="current-password" placeholder="أدخل كلمة المرور">
+<button id="emailLogin">تسجيل الدخول بالبريد</button>
+<button id="googleLogin" class="secondary">المتابعة باستخدام Google</button>
+<button id="deleteButton" class="danger" disabled>حذف الحساب نهائياً</button>
+<div id="status" class="status" role="status">سجّل الدخول أولاً لبدء طلب الحذف.</div>
+<a class="back" href="/">العودة إلى NEX AI</a>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script>
+const firebaseConfig={apiKey:"AIzaSyDMcFJkHOltgoz4zMuQOclL0v5CBOYdfLY",authDomain:"nex-ai-71cbe.firebaseapp.com",projectId:"nex-ai-71cbe",storageBucket:"nex-ai-71cbe.firebasestorage.app",messagingSenderId:"168958545230",appId:"1:168958545230:web:f0502d082aaf3c6f60e21f"};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth();
+const $=id=>document.getElementById(id);
+let currentUser=null;
+function status(message){$("status").textContent=message}
+auth.onAuthStateChanged(user=>{currentUser=user||null;$("deleteButton").disabled=!user;status(user?"تم تسجيل الدخول باسم "+(user.email||user.displayName||"حسابك")+". يمكنك الآن طلب الحذف.":"سجّل الدخول أولاً لبدء طلب الحذف.")});
+$("emailLogin").addEventListener("click",async()=>{try{const email=$("email").value.trim(),password=$("password").value;if(!email||!password)throw new Error("أدخل البريد وكلمة المرور.");await auth.signInWithEmailAndPassword(email,password)}catch(e){status(e.message||"تعذر تسجيل الدخول.")}});
+$("googleLogin").addEventListener("click",async()=>{try{await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())}catch(e){status(e.message||"تعذر تسجيل الدخول باستخدام Google.")}});
+$("deleteButton").addEventListener("click",async()=>{
+ if(!currentUser)return;
+ const confirmed=confirm("هل أنت متأكد؟ سيُحذف حسابك وبياناته نهائياً.");
+ if(!confirmed)return;
+ const button=$("deleteButton");button.disabled=true;status("جارٍ حذف بيانات الحساب...");
+ try{
+  const token=await currentUser.getIdToken(true);
+  const response=await fetch("/api/account",{method:"DELETE",headers:{Authorization:"Bearer "+token},cache:"no-store"});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result.accountDataDeleted)throw new Error(result.error||"تعذر حذف بيانات الحساب من الخادم.");
+  try{await currentUser.delete()}catch(e){throw new Error(e.code==="auth/requires-recent-login"?"حُذفت بيانات الخدمة، لكن Firebase طلب تحققاً حديثاً. سجّل الخروج ثم سجّل الدخول مجدداً في هذه الصفحة وأعد المحاولة.":"حُذفت بيانات الخدمة، لكن تعذر حذف حساب المصادقة: "+(e.message||"خطأ غير معروف"))}
+  for(const key of Object.keys(localStorage)){if(key.startsWith("nex_")||key.startsWith("NEX_"))localStorage.removeItem(key)}
+  sessionStorage.clear();
+  status("تم حذف حسابك وبياناته بنجاح.");
+  $("emailLogin").disabled=true;$("googleLogin").disabled=true;
+ }catch(e){status(e.message||"تعذر إكمال طلب الحذف. حاول مجدداً.");button.disabled=!currentUser}
+});
+</script>
+</body>
+</html>
