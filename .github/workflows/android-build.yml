@@ -23,7 +23,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      NEX_ANDROID_APP_ID: ${{ inputs.application_id || 'com.nexai.preview' }}
+      NEX_ANDROID_APP_ID: ${{ inputs.application_id || 'dev.workers.mhmdwdbdallhasmayl234.nex_robin_2026.twa' }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
