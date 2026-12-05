@@ -444,20 +444,35 @@ async function sendFcmNotification(env, token, title, body, data = {}) {
 
 
 async function ensureChatJobsTable(db) {
-  await db.prepare("CREATE TABLE IF NOT EXISTS chat_jobs (id TEXT PRIMARY KEY, uid TEXT NOT NULL, message TEXT NOT NULL, history TEXT NOT NULL DEFAULT '[]', image TEXT, web_search INTEGER NOT NULL DEFAULT 0, citations TEXT, status TEXT NOT NULL DEFAULT 'pending', answer TEXT, error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, completed_at TEXT)").run();
-  try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN image TEXT").run(); } catch {}
-  try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN web_search INTEGER NOT NULL DEFAULT 0").run(); } catch {}
-  try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN citations TEXT").run(); } catch {}
-  await db.prepare("CREATE INDEX IF NOT EXISTS idx_chat_jobs_status_created ON chat_jobs(status, created_at)").run();
+  // Run schema setup once per Worker isolate instead of repeating DDL on every poll/job.
+  if (!chatJobsTablePromise) {
+    chatJobsTablePromise = (async () => {
+      await db.prepare("CREATE TABLE IF NOT EXISTS chat_jobs (id TEXT PRIMARY KEY, uid TEXT NOT NULL, message TEXT NOT NULL, history TEXT NOT NULL DEFAULT '[]', image TEXT, web_search INTEGER NOT NULL DEFAULT 0, citations TEXT, status TEXT NOT NULL DEFAULT 'pending', answer TEXT, error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, processing_at TEXT, completed_at TEXT)").run();
+      try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN image TEXT").run(); } catch {}
+      try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN processing_at TEXT").run(); } catch {}
+      try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN web_search INTEGER NOT NULL DEFAULT 0").run(); } catch {}
+      try { await db.prepare("ALTER TABLE chat_jobs ADD COLUMN citations TEXT").run(); } catch {}
+      await db.prepare("CREATE INDEX IF NOT EXISTS idx_chat_jobs_status_created ON chat_jobs(status, created_at)").run();
+    })();
+  }
+  try {
+    await chatJobsTablePromise;
+  } catch (error) {
+    chatJobsTablePromise = null;
+    throw error;
+  }
 }
 async function processChatJobs(env, onlyJobId = null) {
-  if (!env.DB || !env.GEMINI_API_KEY || !env.FCM_SERVICE_ACCOUNT) return;
+  if (!env.DB || !env.GEMINI_API_KEY) return;
   await ensureChatJobsTable(env.DB);
+  // Recover abandoned jobs after a five-minute lease. Normal provider calls have
+  // shorter timeouts; the conditional UPDATE prevents two workers claiming one job.
+  const eligible = "(status = 'pending' OR (status = 'processing' AND (processing_at IS NULL OR processing_at <= datetime('now', '-5 minutes'))))";
   const row = onlyJobId
-    ? await env.DB.prepare("SELECT id, uid, message, history, image, web_search FROM chat_jobs WHERE id = ? AND status = 'pending'").bind(onlyJobId).first()
-    : await env.DB.prepare("SELECT id, uid, message, history, image, web_search FROM chat_jobs WHERE status = 'pending' ORDER BY created_at LIMIT 1").first();
+    ? await env.DB.prepare(`SELECT id, uid, message, history, image, web_search FROM chat_jobs WHERE id = ? AND ${eligible}`).bind(onlyJobId).first()
+    : await env.DB.prepare(`SELECT id, uid, message, history, image, web_search FROM chat_jobs WHERE ${eligible} ORDER BY created_at LIMIT 1`).first();
   if (!row) return;
-  const claim = await env.DB.prepare("UPDATE chat_jobs SET status = 'processing' WHERE id = ? AND status = 'pending'").bind(row.id).run();
+  const claim = await env.DB.prepare(`UPDATE chat_jobs SET status = 'processing', processing_at = CURRENT_TIMESTAMP WHERE id = ? AND ${eligible}`).bind(row.id).run();
   if (!claim.meta || claim.meta.changes !== 1) return;
   try {
     const history = JSON.parse(row.history || "[]");
@@ -490,43 +505,54 @@ async function processChatJobs(env, onlyJobId = null) {
       }
     } else {
       const requestBody = { model: FAST_MODEL, input, system_instruction: SYSTEM_INSTRUCTION, store: false };
-      let response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        body: JSON.stringify(requestBody),
-        signal: AbortSignal.timeout(45000)
-      });
-      let payload = await response.json().catch(() => ({}));
-      if (!response.ok && [429, 500, 502, 503, 504].includes(response.status)) {
-        response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+      try {
+        let response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
           method: "POST",
           headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-          body: JSON.stringify({ ...requestBody, model: FALLBACK_MODEL }),
+          body: JSON.stringify(requestBody),
           signal: AbortSignal.timeout(45000)
         });
-        payload = await response.json().catch(() => ({}));
+        let payload = await response.json().catch(() => ({}));
+        if (!response.ok && [429, 500, 502, 503, 504].includes(response.status)) {
+          response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+            body: JSON.stringify({ ...requestBody, model: FALLBACK_MODEL }),
+            signal: AbortSignal.timeout(45000)
+          });
+          payload = await response.json().catch(() => ({}));
+        }
+        answer = response.ok ? extractOutput(payload) : "";
+      } catch (geminiNetworkError) {
+        console.warn("NEX background Gemini request failed; trying OpenRouter", geminiNetworkError?.name || "FetchError");
       }
-      answer = response.ok ? extractOutput(payload) : "";
       if (!answer && env.OPENROUTER_API_KEY) {
-        const backup = await callOpenRouter(env, row.message, history);
-        if (backup.ok) answer = backup.answer;
+        try {
+          const backup = await callOpenRouter(env, row.message, history);
+          if (backup.ok) answer = backup.answer;
+        } catch (backupError) {
+          console.warn("NEX background OpenRouter fallback failed", backupError?.name || "FetchError");
+        }
       }
     }
     if (!answer) throw new Error("تعذر توليد الرد حالياً.");
-    await env.DB.prepare("UPDATE chat_jobs SET status = 'completed', answer = ?, citations = ?, completed_at = CURRENT_TIMESTAMP WHERE id = ?")
+    await env.DB.prepare("UPDATE chat_jobs SET status = 'completed', answer = ?, citations = ?, processing_at = NULL, completed_at = CURRENT_TIMESTAMP WHERE id = ?")
       .bind(answer, JSON.stringify(citations), row.id).run();
-    const devices = await env.DB.prepare("SELECT token FROM push_tokens WHERE uid = ?").bind(row.uid).all();
-    for (const device of (devices.results || [])) {
-      try {
-        const sent = await sendFcmNotification(env, device.token, "اكتمل رد NEX AI", answer.slice(0, 150), { type: "chat_job", jobId: row.id });
-        if (sent.invalid) await env.DB.prepare("DELETE FROM push_tokens WHERE token = ?").bind(device.token).run();
-      } catch (notificationError) {
-        console.warn("NEX chat notification failed", notificationError?.name || "FCMError");
+    // Push delivery is optional: a completed job remains available through the polling endpoint.
+    if (env.FCM_SERVICE_ACCOUNT) {
+      const devices = await env.DB.prepare("SELECT token FROM push_tokens WHERE uid = ?").bind(row.uid).all();
+      for (const device of (devices.results || [])) {
+        try {
+          const sent = await sendFcmNotification(env, device.token, "اكتمل رد NEX AI", answer.slice(0, 150), { type: "chat_job", jobId: row.id });
+          if (sent.invalid) await env.DB.prepare("DELETE FROM push_tokens WHERE token = ?").bind(device.token).run();
+        } catch (notificationError) {
+          console.warn("NEX chat notification failed", notificationError?.name || "FCMError");
+        }
       }
     }
   } catch (error) {
     console.error("NEX background chat job failed", error?.message || "ChatJobError");
-    await env.DB.prepare("UPDATE chat_jobs SET status = 'failed', error = ?, completed_at = CURRENT_TIMESTAMP WHERE id = ?")
+    await env.DB.prepare("UPDATE chat_jobs SET status = 'failed', error = ?, processing_at = NULL, completed_at = CURRENT_TIMESTAMP WHERE id = ?")
       .bind("تعذر إكمال الرد في الخلفية. أعد إرسال السؤال.", row.id).run();
   }
 }
