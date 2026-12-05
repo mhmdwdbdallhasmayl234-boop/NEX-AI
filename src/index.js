@@ -537,26 +537,34 @@ async function processChatJobs(env, onlyJobId = null) {
       }
     } else {
       const requestBody = { model: FAST_MODEL, input, system_instruction: SYSTEM_INSTRUCTION, store: false };
-      let response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        body: JSON.stringify(requestBody),
-        signal: AbortSignal.timeout(45000)
-      });
-      let payload = await response.json().catch(() => ({}));
-      if (!response.ok && [429, 500, 502, 503, 504].includes(response.status)) {
-        response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+      try {
+        let response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
           method: "POST",
           headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-          body: JSON.stringify({ ...requestBody, model: FALLBACK_MODEL }),
+          body: JSON.stringify(requestBody),
           signal: AbortSignal.timeout(45000)
         });
-        payload = await response.json().catch(() => ({}));
+        let payload = await response.json().catch(() => ({}));
+        if (!response.ok && [429, 500, 502, 503, 504].includes(response.status)) {
+          response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+            body: JSON.stringify({ ...requestBody, model: FALLBACK_MODEL }),
+            signal: AbortSignal.timeout(45000)
+          });
+          payload = await response.json().catch(() => ({}));
+        }
+        answer = response.ok ? extractOutput(payload) : "";
+      } catch (geminiNetworkError) {
+        console.warn("NEX background Gemini request failed; trying OpenRouter", geminiNetworkError?.name || "FetchError");
       }
-      answer = response.ok ? extractOutput(payload) : "";
       if (!answer && env.OPENROUTER_API_KEY) {
-        const backup = await callOpenRouter(env, row.message, history);
-        if (backup.ok) answer = backup.answer;
+        try {
+          const backup = await callOpenRouter(env, row.message, history);
+          if (backup.ok) answer = backup.answer;
+        } catch (backupError) {
+          console.warn("NEX background OpenRouter fallback failed", backupError?.name || "FetchError");
+        }
       }
     }
     if (!answer) throw new Error("تعذر توليد الرد حالياً.");
@@ -1141,11 +1149,21 @@ export default {
           } catch (searchError) {
             console.error("NEX search fallback after network failure failed", searchError?.message || searchError?.name || "SearchError");
           }
+        } else if (env.OPENROUTER_API_KEY) {
+          try {
+            const backup = await callOpenRouter(env, message, history);
+            if (backup.ok) {
+              return json({ answer: backup.answer, citations: [], model: "openrouter/free", provider: "openrouter", fallbackUsed: true }, 200, cors);
+            }
+            console.error("NEX OpenRouter fallback after network failure failed", backup.status);
+          } catch (backupError) {
+            console.error("NEX OpenRouter fallback after network failure failed", backupError?.name || "FetchError");
+          }
         }
         return json({
           error: timedOut
-            ? "تأخر رد Gemini أكثر من 50 ثانية. أعد المحاولة."
-            : "تعذر الوصول إلى خدمة Gemini. تحقق من اتصال الخادم.",
+            ? "تأخر رد Gemini أكثر من 45 ثانية، وتعذر تشغيل المسار الاحتياطي. أعد المحاولة."
+            : "تعذر الوصول إلى Gemini والمسار الاحتياطي. تحقق من اتصال الخادم.",
           stage: timedOut ? "provider-timeout" : "provider-network",
           diagnostic: error?.name || "FetchError"
         }, 502, cors);
