@@ -63,6 +63,8 @@ async function initNexAuth() {
       if (label) label.textContent = user ? ("👤 " + (user.displayName || user.email || "حسابي")) : "👤 تسجيل الدخول";
       const logout = $("logoutButton");
       if (logout) logout.hidden = !user;
+      const deleteAccountLink = $("deleteAccountLink");
+      if (deleteAccountLink) deleteAccountLink.hidden = !user;
       const status = $("accountStatus");
       if (status) status.textContent = user ? "ملفك الشخصي في NEX AI" : "سجّل الدخول لحفظ هويتك والوصول إلى حسابك.";
       const panel = $("profilePanel");
