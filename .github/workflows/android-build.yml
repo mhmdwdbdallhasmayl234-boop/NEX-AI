@@ -51,6 +51,7 @@ jobs:
       - name: Prepare local web app
         run: |
           npm install
+          npm audit --omit=dev --audit-level=high
           npm run prepare:web
 
       - name: Generate and sync Android project
