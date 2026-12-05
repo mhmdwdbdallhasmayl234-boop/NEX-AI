@@ -498,7 +498,7 @@ async function ensureChatJobsTable(db) {
   }
 }
 async function processChatJobs(env, onlyJobId = null) {
-  if (!env.DB || !env.GEMINI_API_KEY || !env.FCM_SERVICE_ACCOUNT) return;
+  if (!env.DB || !env.GEMINI_API_KEY) return;
   await ensureChatJobsTable(env.DB);
   const row = onlyJobId
     ? await env.DB.prepare("SELECT id, uid, message, history, image, web_search FROM chat_jobs WHERE id = ? AND status = 'pending'").bind(onlyJobId).first()
@@ -562,13 +562,16 @@ async function processChatJobs(env, onlyJobId = null) {
     if (!answer) throw new Error("تعذر توليد الرد حالياً.");
     await env.DB.prepare("UPDATE chat_jobs SET status = 'completed', answer = ?, citations = ?, completed_at = CURRENT_TIMESTAMP WHERE id = ?")
       .bind(answer, JSON.stringify(citations), row.id).run();
-    const devices = await env.DB.prepare("SELECT token FROM push_tokens WHERE uid = ?").bind(row.uid).all();
-    for (const device of (devices.results || [])) {
-      try {
-        const sent = await sendFcmNotification(env, device.token, "اكتمل رد NEX AI", answer.slice(0, 150), { type: "chat_job", jobId: row.id });
-        if (sent.invalid) await env.DB.prepare("DELETE FROM push_tokens WHERE token = ?").bind(device.token).run();
-      } catch (notificationError) {
-        console.warn("NEX chat notification failed", notificationError?.name || "FCMError");
+    // Push delivery is optional: a completed job remains available through the polling endpoint.
+    if (env.FCM_SERVICE_ACCOUNT) {
+      const devices = await env.DB.prepare("SELECT token FROM push_tokens WHERE uid = ?").bind(row.uid).all();
+      for (const device of (devices.results || [])) {
+        try {
+          const sent = await sendFcmNotification(env, device.token, "اكتمل رد NEX AI", answer.slice(0, 150), { type: "chat_job", jobId: row.id });
+          if (sent.invalid) await env.DB.prepare("DELETE FROM push_tokens WHERE token = ?").bind(device.token).run();
+        } catch (notificationError) {
+          console.warn("NEX chat notification failed", notificationError?.name || "FCMError");
+        }
       }
     }
   } catch (error) {
@@ -675,7 +678,6 @@ export default {
       let identity;
       try { identity = await verifyFirebaseToken(request); } catch { return json({ error: "جلسة الدخول غير صالحة." }, 401, cors); }
       if (!identity) return json({ error: "سجّل الدخول أولاً." }, 401, cors);
-      if (!env.FCM_SERVICE_ACCOUNT) return json({ error: "إشعارات الخلفية غير مهيأة على الخادم." }, 503, cors);
       let body;
       try { body = await request.json(); } catch { return json({ error: "بيانات السؤال غير صحيحة." }, 400, cors); }
       const message = String(body?.message || "").trim();
