@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       application_id:
-        description: "Exact existing package/application ID from the Uptodown rejected listing"
+        description: "Exact package/application ID supplied for NEX AI (must still be verified against the original APK)"
         required: true
         type: string
 
