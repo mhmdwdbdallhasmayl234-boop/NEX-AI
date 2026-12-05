@@ -138,6 +138,7 @@ $("logoutButton").addEventListener("click", async () => {
 });
 
 async function enableNexNotifications() {
+  if (window.Capacitor?.isNativePlatform?.()) return toast("الإشعارات الأصلية في نسخة Android لم تُربط بعد. استخدم نسخة الويب حالياً لتفعيل الإشعارات.");
   if (!nexUser) return toast("سجّل الدخول أولاً لتفعيل الإشعارات.");
   if (!("Notification" in window) || !("serviceWorker" in navigator)) return toast("الإشعارات غير مدعومة في هذا المتصفح.");
   if (!window.firebase?.messaging) return toast("خدمة الإشعارات لم تُحمّل. حدّث التطبيق وحاول مجدداً.");
@@ -170,6 +171,7 @@ async function enableNexNotifications() {
 $("enableNotificationsButton")?.addEventListener("click", enableNexNotifications);
 
 async function testNexNotifications() {
+  if (window.Capacitor?.isNativePlatform?.()) return toast("اختبار الإشعارات غير متاح في نسخة Android الحالية؛ تكامل Firebase Native Push ما زال مطلوباً.");
   if (!nexUser) return toast("سجّل الدخول أولاً.");
   const button = $("testNotificationsButton");
   try {
