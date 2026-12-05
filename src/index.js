@@ -125,9 +125,11 @@ async function searchDuckDuckGo(query) {
   const q = encodeURIComponent(query);
   const engines = [
     ...(isSudanNews ? [
-      { name: "Google News RSS Arabic", url: "https://news.google.com/rss/search?q=" + encodeURIComponent('(Sudan OR السودان)') + "&hl=ar&gl=SD&ceid=SD:ar", parse: parseNewsRss },
-      { name: "Google News RSS English", url: "https://news.google.com/rss/search?q=" + encodeURIComponent('Sudan') + "&hl=en-US&gl=US&ceid=US:en", parse: parseNewsRss },
-      { name: "Bing News RSS", url: "https://www.bing.com/news/search?q=" + encodeURIComponent('Sudan OR السودان') + "&format=rss", parse: parseNewsRss }
+      // Keep the user's full query in each news feed; a generic Sudan feed
+      // can return unrelated headlines for specific topics such as currency or health.
+      { name: "Google News RSS Arabic", url: "https://news.google.com/rss/search?q=" + q + "&hl=ar&gl=SD&ceid=SD:ar", parse: parseNewsRss },
+      { name: "Google News RSS English", url: "https://news.google.com/rss/search?q=" + q + "&hl=en-US&gl=US&ceid=US:en", parse: parseNewsRss },
+      { name: "Bing News RSS", url: "https://www.bing.com/news/search?q=" + q + "&format=rss", parse: parseNewsRss }
     ] : []),
     { name: "Bing", url: "https://www.bing.com/search?q=" + q, parse(html) {
       const blocks = html.match(/<li class="b_algo"[\s\S]*?<\/li>/gi) || [];
