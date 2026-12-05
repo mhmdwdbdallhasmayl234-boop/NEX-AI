@@ -429,3 +429,6 @@ body.light-mode .account-card details.settings-panel[open]>summary{background:#e
  .account-card h2{font-size:18px}
  .account-card details.settings-panel>summary{min-height:42px;padding:9px 11px}
 }
+
+.delete-account-link{display:block;text-align:center;text-decoration:none;margin-top:8px}
+.delete-account-link[hidden]{display:none}
