@@ -58,6 +58,16 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Verify generated Android application ID
+        shell: bash
+        run: |
+          APP_GRADLE="android/app/build.gradle"
+          if ! grep -Fq "applicationId '$NEX_ANDROID_APP_ID'" "$APP_GRADLE" && ! grep -Fq "applicationId \"$NEX_ANDROID_APP_ID\"" "$APP_GRADLE"; then
+            echo "::error::Generated Android applicationId does not match NEX_ANDROID_APP_ID."
+            grep -n 'applicationId' "$APP_GRADLE" || true
+            exit 1
+          fi
+
       - name: Verify Google Play target SDK
         shell: bash
         run: |
