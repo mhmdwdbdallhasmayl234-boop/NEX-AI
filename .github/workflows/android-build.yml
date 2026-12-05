@@ -70,6 +70,29 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
+      - name: Verify 16 KB APK and native library alignment
+        shell: bash
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign | sort -V | tail -n 1)"
+          test -n "$ZIPALIGN"
+          "$ZIPALIGN" -c -P 16 -v 4 "$APK"
+          mkdir -p /tmp/nex-native-libs
+          while IFS= read -r entry; do
+            case "$entry" in
+              lib/arm64-v8a/*.so|lib/x86_64/*.so)
+                name="$(basename "$entry")"
+                unzip -p "$APK" "$entry" > "/tmp/nex-native-libs/$name"
+                while IFS= read -r align; do
+                  value=$((16#${align#0x}))
+                  if (( value < 16384 )); then
+                    echo "::error::16 KB ELF alignment failure: $entry ($align)"
+                    exit 1
+                  fi
+                done < <(readelf -lW "/tmp/nex-native-libs/$name" | awk '$1 == "LOAD" {print $NF}')
+                ;;
+            esac
+          done < <(unzip -Z1 "$APK")
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
