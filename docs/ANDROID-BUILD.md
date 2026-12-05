@@ -51,3 +51,10 @@ installation and testing only; it is not a signed release APK.
 - Test Google sign-in, email sign-in, chat, memory, image upload/generation, sharing, notifications, reminders, offline/poor-network behavior, and account deletion on real Android devices.
 - For new personal Play developer accounts created after 13 November 2023, production access requires a closed test with at least 12 testers opted in continuously for 14 days.
 - Do not treat a successful CI build as store approval. The generated debug APK is for testing only; the release AAB and store listing remain pending.
+
+
+### Important: application identity is not confirmed
+
+The current GitHub Actions APK is a **preview/debug build** and deliberately uses the temporary ID `com.nexai.preview` when a package ID is not supplied. It is not the same app identity as the previously generated PWABuilder APK and must not be uploaded to Google Play or used as an update.
+
+Before creating the Play release, extract and confirm the exact `applicationId` from the original `NEX AI.apk` at `Download/NEX AI - Google Play package/NEX AI.apk`. Preserve the original signing keystore from the PWABuilder package as well. Do not overwrite, regenerate, or publish using a guessed package ID or signing key.
