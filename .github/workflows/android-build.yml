@@ -59,6 +59,12 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Verify Google Play target SDK
+        shell: bash
+        run: |
+          grep -Eq 'compileSdkVersion[[:space:]]*=[[:space:]]*36' android/variables.gradle
+          grep -Eq 'targetSdkVersion[[:space:]]*=[[:space:]]*36' android/variables.gradle
+
       - name: Build debug APK
         working-directory: android
         run: |
