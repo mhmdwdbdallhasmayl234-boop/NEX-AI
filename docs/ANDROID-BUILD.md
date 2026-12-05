@@ -18,7 +18,7 @@ Cloudflare Worker or change the existing PWA deployment.
 2. Select **Build NEX AI Android (debug)**.
 3. Choose **Run workflow**.
 4. Enter the exact existing Android package/application ID shown in the
-   rejected Uptodown submission. Do not guess or change it.
+   original NEX AI Android package. Do not guess or change it.
 5. Run the workflow and download the `nex-ai-android-preview-debug-apk` artifact.
 
 The workflow creates the Android project, syncs the local web assets, builds
@@ -27,7 +27,7 @@ installation and testing only; it is not a signed release APK.
 
 ## Important release checks
 
-- The Android application ID must exactly match the original PWABuilder APK. The current preview build uses a temporary package ID and is not a store release.
+- The supplied application ID is `dev.workers.mhmdwdbdallhasmayl234.nex_robin_2026.twa`. It has been placed in the side-branch build configuration, but still must be verified against the original PWABuilder APK before release.
 - Test email and Google sign-in on a real Android device. Firebase OAuth may
   require the Android app registration, SHA fingerprints, and native Firebase
   Authentication integration before it works in the bundled local origin.
@@ -43,7 +43,7 @@ installation and testing only; it is not a signed release APK.
 
 - Google Play requires new mobile apps submitted from 31 August 2026 to target Android 16 / API 36 or higher. This branch therefore uses Capacitor 8; Capacitor 7 is limited to target API 35.
 - Google Play production delivery requires a signed Android App Bundle (AAB), not the debug APK produced by the current validation workflow. A release signing/upload key must be created and stored as protected GitHub Actions secrets; never commit a keystore or passwords.
-- The exact existing Android application ID must be confirmed from the prior Uptodown APK/listing before any release build.
+- The exact Android application ID must be independently confirmed by inspecting the original PWABuilder APK before any release build.
 - The current preview APK includes native `.so` libraries. CI now checks 16 KB ZIP alignment and 64-bit ELF LOAD alignment for arm64-v8a/x86_64. The final signed AAB still needs bundletool validation and runtime testing in a 16 KB Android environment.
 - Account creation is enabled. Before submission, provide in-app account deletion and a public web page where users can request deletion, and ensure associated Firebase and D1 data are deleted.
 - Publish a complete privacy policy with developer contact, data categories, processing/sharing providers, retention, and deletion details. The Play Data safety form must match the actual Firebase, Cloudflare, Gemini, search, and notification behavior.
@@ -55,6 +55,6 @@ installation and testing only; it is not a signed release APK.
 
 ### Important: application identity is not confirmed
 
-The current GitHub Actions APK is a **preview/debug build** and deliberately uses the temporary ID `com.nexai.preview` when a package ID is not supplied. It is not the same app identity as the previously generated PWABuilder APK and must not be uploaded to Google Play or used as an update.
+The GitHub Actions output is a **preview/debug build**, not a store release. The supplied ID `dev.workers.mhmdwdbdallhasmayl234.nex_robin_2026.twa` has not yet been independently verified against the original PWABuilder APK. Do not upload this debug APK to Google Play or use it as an update.
 
 Before creating the Play release, extract and confirm the exact `applicationId` from the original `NEX AI.apk` at `Download/NEX AI - Google Play package/NEX AI.apk`. Preserve the original signing keystore from the PWABuilder package as well. Do not overwrite, regenerate, or publish using a guessed package ID or signing key.
