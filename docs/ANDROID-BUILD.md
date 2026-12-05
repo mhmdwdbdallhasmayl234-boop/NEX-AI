@@ -19,7 +19,7 @@ Cloudflare Worker or change the existing PWA deployment.
 3. Choose **Run workflow**.
 4. Enter the exact existing Android package/application ID shown in the
    rejected Uptodown submission. Do not guess or change it.
-5. Run the workflow and download the `nex-ai-android-debug-apk` artifact.
+5. Run the workflow and download the `nex-ai-android-preview-debug-apk` artifact.
 
 The workflow creates the Android project, syncs the local web assets, builds
 `app-debug.apk`, and uploads it as a workflow artifact. The debug APK is for
@@ -27,7 +27,7 @@ installation and testing only; it is not a signed release APK.
 
 ## Important release checks
 
-- The Uptodown package/application ID must exactly match the rejected listing.
+- The Android application ID must exactly match the original PWABuilder APK. The current preview build uses a temporary package ID and is not a store release.
 - Test email and Google sign-in on a real Android device. Firebase OAuth may
   require the Android app registration, SHA fingerprints, and native Firebase
   Authentication integration before it works in the bundled local origin.
@@ -44,7 +44,7 @@ installation and testing only; it is not a signed release APK.
 - Google Play requires new mobile apps submitted from 31 August 2026 to target Android 16 / API 36 or higher. This branch therefore uses Capacitor 8; Capacitor 7 is limited to target API 35.
 - Google Play production delivery requires a signed Android App Bundle (AAB), not the debug APK produced by the current validation workflow. A release signing/upload key must be created and stored as protected GitHub Actions secrets; never commit a keystore or passwords.
 - The exact existing Android application ID must be confirmed from the prior Uptodown APK/listing before any release build.
-- Inspect the generated APK/AAB for native `.so` libraries. If any native code is present, verify 64-bit ABIs and 16 KB memory-page compatibility; Google Play requires 16 KB support for apps that ship native code. Test the final bundle with Android's bundletool and a 16 KB emulator/device. Do not change it casually, because that can create a separate app identity.
+- The current preview APK includes native `.so` libraries. CI now checks 16 KB ZIP alignment and 64-bit ELF LOAD alignment for arm64-v8a/x86_64. The final signed AAB still needs bundletool validation and runtime testing in a 16 KB Android environment.
 - Account creation is enabled. Before submission, provide in-app account deletion and a public web page where users can request deletion, and ensure associated Firebase and D1 data are deleted.
 - Publish a complete privacy policy with developer contact, data categories, processing/sharing providers, retention, and deletion details. The Play Data safety form must match the actual Firebase, Cloudflare, Gemini, search, and notification behavior.
 - Complete Play Console declarations: app access/reviewer instructions, ads declaration, target audience/content rating, data safety, and any sensitive permission declarations.
