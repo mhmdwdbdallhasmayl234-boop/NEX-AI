@@ -28,11 +28,15 @@ installation and testing only; it is not a signed release APK.
 ## Important release checks
 
 - The supplied application ID is `dev.workers.mhmdwdbdallhasmayl234.nex_robin_2026.twa`. It has been placed in the side-branch build configuration, but still must be verified against the original PWABuilder APK before release.
-- Test email and Google sign-in on a real Android device. Firebase OAuth may
-  require the Android app registration, SHA fingerprints, and native Firebase
-  Authentication integration before it works in the bundled local origin.
-- Test image upload/edit, image sharing, push notifications, reminders,
-  conversation history, and API requests on device.
+- Test email and Google sign-in on a real Android device. The current web auth
+  flow uses Firebase redirect/popup and has not been proven in the Capacitor
+  WebView; native Firebase Authentication integration may be required.
+- The current notification UI now explicitly reports that native Android push
+  is not integrated. Web Push relies on Service Worker APIs and must not be
+  represented as working in the Capacitor app until an FCM native plugin is
+  configured and tested.
+- Test image upload/edit, image sharing, reminders, conversation history, and
+  API requests on device. Native push remains an open integration task.
 - Native plugin dependencies are included in the Android project; UI-level
   integration and end-to-end testing are still required before describing
   these capabilities as native or submitting a release.
@@ -45,7 +49,7 @@ installation and testing only; it is not a signed release APK.
 - Google Play production delivery requires a signed Android App Bundle (AAB), not the debug APK produced by the current validation workflow. A release signing/upload key must be created and stored as protected GitHub Actions secrets; never commit a keystore or passwords.
 - The exact Android application ID must be independently confirmed by inspecting the original PWABuilder APK before any release build.
 - The current preview APK includes native `.so` libraries. CI now checks 16 KB ZIP alignment and 64-bit ELF LOAD alignment for arm64-v8a/x86_64. The final signed AAB still needs bundletool validation and runtime testing in a 16 KB Android environment.
-- Account creation is enabled. Before submission, provide in-app account deletion and a public web page where users can request deletion, and ensure associated Firebase and D1 data are deleted.
+- Account creation is enabled. Before submission, provide in-app account deletion and a public web page where users can request deletion, and ensure associated Firebase and D1 data are deleted. The side branch now reauthenticates password/Google users before deleting D1 data, but end-to-end deletion still requires real-device testing.
 - Publish a complete privacy policy with developer contact, data categories, processing/sharing providers, retention, and deletion details. The Play Data safety form must match the actual Firebase, Cloudflare, Gemini, search, and notification behavior.
 - Complete Play Console declarations: app access/reviewer instructions, ads declaration, target audience/content rating, data safety, and any sensitive permission declarations.
 - Test Google sign-in, email sign-in, chat, memory, image upload/generation, sharing, notifications, reminders, offline/poor-network behavior, and account deletion on real Android devices.
