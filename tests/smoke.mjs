@@ -13,6 +13,11 @@ const env = {
   ASSETS: { fetch: async () => new Response("asset-ok", { status: 200 }) }
 };
 
+const unauthenticatedDelete = await worker.fetch(new Request("https://nex.test/api/account", {
+  method: "DELETE"
+}), { ...env, DB: {} });
+assert.equal(unauthenticatedDelete.status, 401, "account deletion must require a verified Firebase identity");
+
 const health = await worker.fetch(new Request("https://nex.test/api/health"), env);
 assert.equal(health.status, 200, "health endpoint should return 200");
 const healthBody = await health.json();
